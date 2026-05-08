@@ -1,0 +1,62 @@
+import { z } from "zod";
+
+export const createPlanSchema = z.object({
+  title: z.string().min(1, "请输入计划名称").max(100),
+  description: z.string().max(500).optional(),
+  startDate: z.string().min(1, "请选择开始日期"),
+});
+
+export const updatePlanSchema = z.object({
+  title: z.string().min(1, "请输入计划名称").max(100),
+  description: z.string().max(500).optional(),
+});
+
+export const createTaskSchema = z.object({
+  planId: z.string().min(1),
+  title: z.string().min(1, "请输入任务标题").max(200),
+  note: z.string().max(500).optional(),
+  planDate: z.string().min(1, "请选择日期"),
+  sortOrder: z.number().int().min(0).default(0),
+});
+
+export const updateTaskSchema = z.object({
+  title: z.string().min(1, "请输入任务标题").max(200),
+  note: z.string().max(500).optional(),
+  planDate: z.string().min(1, "请选择日期"),
+});
+
+export const updateTaskProgressSchema = z.object({
+  taskId: z.string().min(1),
+  progress: z.number().int().min(0).max(100),
+});
+
+export const toggleTaskCompleteSchema = z.object({
+  taskId: z.string().min(1),
+  isCompleted: z.boolean(),
+});
+
+export const moveTaskDateSchema = z.object({
+  taskId: z.string().min(1),
+  direction: z.enum(["forward", "backward"]),
+});
+
+export const bulkCreateTasksSchema = z.object({
+  planId: z.string().min(1),
+  tasks: z.array(
+    z.object({
+      title: z.string().min(1),
+      note: z.string().max(500).optional(),
+      planDate: z.string().min(1),
+      sortOrder: z.number().int().min(0),
+    })
+  ),
+});
+
+export type CreatePlanInput = z.infer<typeof createPlanSchema>;
+export type UpdatePlanInput = z.infer<typeof updatePlanSchema>;
+export type CreateTaskInput = z.infer<typeof createTaskSchema>;
+export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+export type UpdateTaskProgressInput = z.infer<typeof updateTaskProgressSchema>;
+export type ToggleTaskCompleteInput = z.infer<typeof toggleTaskCompleteSchema>;
+export type MoveTaskDateInput = z.infer<typeof moveTaskDateSchema>;
+export type BulkCreateTasksInput = z.infer<typeof bulkCreateTasksSchema>;

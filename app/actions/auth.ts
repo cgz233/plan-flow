@@ -1,0 +1,157 @@
+"use server";
+
+import { db } from "@/db";
+import { users, verificationCodes } from "@/db/schema";
+import { eq, and, gt } from "drizzle-orm";
+import { generateId } from "@/lib/utils";
+import { createSession, destroySession } from "@/lib/auth";
+import { sendVerificationCode } from "@/lib/email";
+import { z } from "zod";
+import bcrypt from "bcryptjs";
+
+const registerSchema = z.object({
+  email: z.string().email("请输入有效的邮箱地址"),
+  password: z.string().min(6, "密码至少6位"),
+  name: z.string().min(1, "请输入昵称").max(50),
+  code: z.string().length(6, "验证码为6位数字"),
+});
+
+const loginSchema = z.object({
+  email: z.string().email("请输入有效的邮箱地址"),
+  password: z.string().min(1, "请输入密码"),
+});
+
+const sendCodeSchema = z.object({
+  email: z.string().email("请输入有效的邮箱地址"),
+});
+
+export async function sendCode(formData: FormData) {
+  const rawData = {
+    email: formData.get("email") as string,
+  };
+
+  const validated = sendCodeSchema.parse(rawData);
+
+  // Rate limit: check if a code was sent in the last 60 seconds
+  const recentCode = await db
+    .select()
+    .from(verificationCodes)
+    .where(
+      and(
+        eq(verificationCodes.email, validated.email),
+        gt(verificationCodes.createdAt, new Date(Date.now() - 60 * 1000))
+      )
+    )
+    .limit(1);
+
+  if (recentCode.length > 0) {
+    return { success: false, error: "请等待60秒后再次发送" };
+  }
+
+  // Generate 6-digit code
+  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+  await db.insert(verificationCodes).values({
+    id: generateId(),
+    email: validated.email,
+    code,
+    expiresAt,
+  });
+
+  const sent = await sendVerificationCode(validated.email, code);
+  if (!sent) {
+    return { success: false, error: "发送验证码失败，请稍后重试" };
+  }
+
+  return { success: true };
+}
+
+export async function register(formData: FormData) {
+  const rawData = {
+    email: formData.get("email") as string,
+    password: formData.get("password") as string,
+    name: formData.get("name") as string,
+    code: formData.get("code") as string,
+  };
+
+  const validated = registerSchema.parse(rawData);
+
+  // Check if email already exists
+  const existing = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, validated.email))
+    .limit(1);
+
+  if (existing.length > 0) {
+    return { success: false, error: "该邮箱已被注册" };
+  }
+
+  // Verify code
+  const validCode = await db
+    .select()
+    .from(verificationCodes)
+    .where(
+      and(
+        eq(verificationCodes.email, validated.email),
+        eq(verificationCodes.code, validated.code),
+        gt(verificationCodes.expiresAt, new Date())
+      )
+    )
+    .limit(1);
+
+  if (validCode.length === 0) {
+    return { success: false, error: "验证码无效或已过期" };
+  }
+
+  // Delete used codes for this email
+  await db
+    .delete(verificationCodes)
+    .where(eq(verificationCodes.email, validated.email));
+
+  const passwordHash = await bcrypt.hash(validated.password, 10);
+  const userId = generateId();
+
+  await db.insert(users).values({
+    id: userId,
+    email: validated.email,
+    name: validated.name,
+    passwordHash,
+  });
+
+  await createSession(userId);
+  return { success: true };
+}
+
+export async function login(formData: FormData) {
+  const rawData = {
+    email: formData.get("email") as string,
+    password: formData.get("password") as string,
+  };
+
+  const validated = loginSchema.parse(rawData);
+
+  const user = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, validated.email))
+    .limit(1);
+
+  if (user.length === 0) {
+    return { success: false, error: "邮箱或密码错误" };
+  }
+
+  const isValid = await bcrypt.compare(validated.password, user[0].passwordHash);
+  if (!isValid) {
+    return { success: false, error: "邮箱或密码错误" };
+  }
+
+  await createSession(user[0].id);
+  return { success: true };
+}
+
+export async function logout() {
+  await destroySession();
+  return { success: true };
+}
