@@ -5,7 +5,8 @@ import { plans, planTasks, longtermCompletions } from "@/db/schema";
 import { createPlanSchema, bulkCreateTasksSchema, updatePlanSchema } from "@/features/plans/schemas";
 import { generateId } from "@/lib/utils";
 import { requireUser } from "@/lib/auth";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, gte, lte } from "drizzle-orm";
+import { subDays } from "date-fns";
 import { revalidatePath } from "next/cache";
 import { format } from "date-fns";
 
@@ -131,14 +132,23 @@ export async function getPlanById(planId: string) {
   let longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>> = {};
 
   if (longtermTaskIds.length > 0) {
+    // Only fetch completions for the visible date range (past 7 days to 30 days ahead)
+    const today = new Date();
+    const rangeStart = format(subDays(today, 7), "yyyy-MM-dd");
+    const rangeEnd = format(new Date(today.getTime() + 30 * 86400000), "yyyy-MM-dd");
+
     const completions = await db
       .select()
       .from(longtermCompletions)
       .where(
-        sql`${longtermCompletions.taskId} IN (${sql.join(
-          longtermTaskIds.map((id) => sql`${id}`),
-          sql`, `
-        )})`
+        and(
+          sql`${longtermCompletions.taskId} IN (${sql.join(
+            longtermTaskIds.map((id) => sql`${id}`),
+            sql`, `
+          )})`,
+          gte(longtermCompletions.completedDate, rangeStart),
+          lte(longtermCompletions.completedDate, rangeEnd)
+        )
       );
 
     for (const c of completions) {
@@ -203,4 +213,275 @@ export async function deletePlan(planId: string) {
   await db.delete(plans).where(eq(plans.id, planId));
   revalidatePath("/");
   return { success: true };
+}
+
+export async function getPlanSummary(planId: string) {
+  const user = await requireUser();
+
+  const plan = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.id, planId), eq(plans.userId, user.id)))
+    .limit(1);
+
+  if (plan.length === 0) return null;
+
+  const allTasks = await db
+    .select()
+    .from(planTasks)
+    .where(eq(planTasks.planId, planId));
+
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+
+  // Separate daily and longterm tasks
+  const dailyTasks = allTasks.filter((t) => t.taskType !== "longterm");
+  const longtermTasks = allTasks.filter((t) => t.taskType === "longterm");
+
+  // Group daily tasks by date
+  const tasksByDate = new Map<string, typeof dailyTasks>();
+  for (const task of dailyTasks) {
+    const existing = tasksByDate.get(task.planDate) || [];
+    existing.push(task);
+    tasksByDate.set(task.planDate, existing);
+  }
+
+  // Expand longterm tasks into every date in their range
+  for (const lt of longtermTasks) {
+    const start = lt.startDate || lt.planDate;
+    const end = lt.endDate || todayStr;
+    const effectiveEnd = end > todayStr && !lt.endDate ? todayStr : end;
+    if (start <= effectiveEnd) {
+      const current = new Date(start + "T00:00:00");
+      const endDate = new Date(effectiveEnd + "T00:00:00");
+      while (current <= endDate) {
+        const dateStr = format(current, "yyyy-MM-dd");
+        const existing = tasksByDate.get(dateStr) || [];
+        if (!existing.find((t) => t.id === lt.id)) {
+          existing.push(lt);
+          tasksByDate.set(dateStr, existing);
+        }
+        current.setDate(current.getDate() + 1);
+      }
+    }
+  }
+
+  // Sort tasks within each date
+  for (const [, dateTasks] of tasksByDate) {
+    dateTasks.sort((a, b) => {
+      if (a.taskType === "longterm" && b.taskType !== "longterm") return 1;
+      if (a.taskType !== "longterm" && b.taskType === "longterm") return -1;
+      return a.sortOrder - b.sortOrder;
+    });
+  }
+
+  // Categorize dates
+  const pastDates: string[] = [];
+  const todayDates: string[] = [];
+  const futureDates: string[] = [];
+
+  for (const [date] of tasksByDate) {
+    if (date < todayStr) pastDates.push(date);
+    else if (date === todayStr) todayDates.push(date);
+    else futureDates.push(date);
+  }
+
+  pastDates.sort();
+  todayDates.sort();
+  futureDates.sort();
+
+  // Build past summaries (lightweight: just stats per date)
+  const pastSummaries = pastDates.map((date) => {
+    const dateTasks = tasksByDate.get(date) || [];
+    const dailyOnly = dateTasks.filter((t) => t.taskType !== "longterm");
+    return {
+      date,
+      totalTasks: dailyOnly.length,
+      completedTasks: dailyOnly.filter((t) => t.isCompleted).length,
+    };
+  });
+
+  // Today's tasks: full data
+  const todayTasks = todayDates.flatMap((d) => tasksByDate.get(d) || []);
+
+  // Future tasks: first 10 daily tasks across dates, plus longterm
+  const FUTURE_BATCH_SIZE = 10;
+  const futureTasksFull: typeof allTasks = [];
+  const futureRemainingDates: string[] = [];
+  let dailyCount = 0;
+  let hasMore = false;
+
+  for (const date of futureDates) {
+    const dateTasks = tasksByDate.get(date) || [];
+    const dailyInDate = dateTasks.filter((t) => t.taskType !== "longterm");
+    const longtermInDate = dateTasks.filter((t) => t.taskType === "longterm");
+
+    if (dailyCount < FUTURE_BATCH_SIZE) {
+      futureTasksFull.push(...dateTasks);
+      dailyCount += dailyInDate.length;
+      if (dailyCount >= FUTURE_BATCH_SIZE) {
+        hasMore = futureDates.indexOf(date) < futureDates.length - 1;
+      }
+    } else {
+      futureRemainingDates.push(date);
+    }
+  }
+
+  // Longterm completions for today + loaded future range
+  const longtermTaskIds = longtermTasks.map((t) => t.id);
+  let longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>> = {};
+
+  if (longtermTaskIds.length > 0) {
+    const rangeStart = format(subDays(new Date(), 7), "yyyy-MM-dd");
+    const rangeEnd = format(new Date(Date.now() + 30 * 86400000), "yyyy-MM-dd");
+
+    const completions = await db
+      .select()
+      .from(longtermCompletions)
+      .where(
+        and(
+          sql`${longtermCompletions.taskId} IN (${sql.join(
+            longtermTaskIds.map((id) => sql`${id}`),
+            sql`, `
+          )})`,
+          gte(longtermCompletions.completedDate, rangeStart),
+          lte(longtermCompletions.completedDate, rangeEnd)
+        )
+      );
+
+    for (const c of completions) {
+      if (!longtermCompletionsMap[c.taskId]) {
+        longtermCompletionsMap[c.taskId] = {};
+      }
+      longtermCompletionsMap[c.taskId][c.completedDate] = { dailyNote: c.dailyNote };
+    }
+  }
+
+  return {
+    ...plan[0],
+    pastSummaries,
+    todayTasks,
+    futureTasks: futureTasksFull,
+    futureRemainingDates,
+    hasMore,
+    longtermCompletionsMap,
+  };
+}
+
+export async function getTasksByDateRange(planId: string, startDate: string, endDate: string) {
+  const user = await requireUser();
+
+  // Verify ownership
+  const plan = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.id, planId), eq(plans.userId, user.id)))
+    .limit(1);
+
+  if (plan.length === 0) return null;
+
+  // Get daily tasks in range
+  const tasks = await db
+    .select()
+    .from(planTasks)
+    .where(
+      and(
+        eq(planTasks.planId, planId),
+        eq(planTasks.taskType, "daily"),
+        gte(planTasks.planDate, startDate),
+        lte(planTasks.planDate, endDate)
+      )
+    );
+
+  // Get longterm tasks
+  const longtermTasks = await db
+    .select()
+    .from(planTasks)
+    .where(
+      and(
+        eq(planTasks.planId, planId),
+        eq(planTasks.taskType, "longterm")
+      )
+    );
+
+  // Expand longterm tasks into dates in range
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const tasksByDate = new Map<string, typeof tasks>();
+
+  for (const task of tasks) {
+    const existing = tasksByDate.get(task.planDate) || [];
+    existing.push(task);
+    tasksByDate.set(task.planDate, existing);
+  }
+
+  for (const lt of longtermTasks) {
+    const start = lt.startDate || lt.planDate;
+    const end = lt.endDate || todayStr;
+    const effectiveStart = start > startDate ? start : startDate;
+    const effectiveEnd = (end > todayStr && !lt.endDate ? todayStr : end) < endDate
+      ? (end > todayStr && !lt.endDate ? todayStr : end)
+      : endDate;
+
+    if (effectiveStart <= effectiveEnd) {
+      const current = new Date(effectiveStart + "T00:00:00");
+      const endD = new Date(effectiveEnd + "T00:00:00");
+      while (current <= endD) {
+        const dateStr = format(current, "yyyy-MM-dd");
+        const existing = tasksByDate.get(dateStr) || [];
+        if (!existing.find((t) => t.id === lt.id)) {
+          existing.push(lt);
+          tasksByDate.set(dateStr, existing);
+        }
+        current.setDate(current.getDate() + 1);
+      }
+    }
+  }
+
+  // Sort tasks within each date
+  for (const [, dateTasks] of tasksByDate) {
+    dateTasks.sort((a, b) => {
+      if (a.taskType === "longterm" && b.taskType !== "longterm") return 1;
+      if (a.taskType !== "longterm" && b.taskType === "longterm") return -1;
+      return a.sortOrder - b.sortOrder;
+    });
+  }
+
+  // Get longterm completions for the range
+  const longtermTaskIds = longtermTasks.map((t) => t.id);
+  let longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>> = {};
+
+  if (longtermTaskIds.length > 0) {
+    const completions = await db
+      .select()
+      .from(longtermCompletions)
+      .where(
+        and(
+          sql`${longtermCompletions.taskId} IN (${sql.join(
+            longtermTaskIds.map((id) => sql`${id}`),
+            sql`, `
+          )})`,
+          gte(longtermCompletions.completedDate, startDate),
+          lte(longtermCompletions.completedDate, endDate)
+        )
+      );
+
+    for (const c of completions) {
+      if (!longtermCompletionsMap[c.taskId]) {
+        longtermCompletionsMap[c.taskId] = {};
+      }
+      longtermCompletionsMap[c.taskId][c.completedDate] = { dailyNote: c.dailyNote };
+    }
+  }
+
+  // Convert map to array of { date, tasks }
+  const result: Array<{ date: string; tasks: typeof tasks; longtermCompletionsMap: typeof longtermCompletionsMap }> = [];
+  const sortedDates = Array.from(tasksByDate.keys()).sort();
+  for (const date of sortedDates) {
+    result.push({
+      date,
+      tasks: tasksByDate.get(date) || [],
+      longtermCompletionsMap,
+    });
+  }
+
+  return result;
 }

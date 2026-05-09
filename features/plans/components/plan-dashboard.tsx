@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { PlanDayGroup } from "./plan-day-group";
 import { AddTaskDialog } from "./add-task-dialog";
@@ -8,21 +8,47 @@ import { BulkImportDialog } from "./bulk-import-dialog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, FileSpreadsheet, Download, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, FileSpreadsheet, Download, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { getTasksByDateRange } from "@/app/actions/plans";
 import { format } from "date-fns";
 import * as XLSX from "xlsx";
 import type { PlanTask } from "@/db/schema";
+
+interface PastDateSummary {
+  date: string;
+  totalTasks: number;
+  completedTasks: number;
+}
+
+interface LoadedDateGroup {
+  date: string;
+  tasks: PlanTask[];
+}
 
 interface PlanDashboardProps {
   planId: string;
   planTitle: string;
   planDescription: string | null;
-  tasks: PlanTask[];
+  pastSummaries: PastDateSummary[];
+  todayTasks: PlanTask[];
+  futureTasks: PlanTask[];
+  futureRemainingDates: string[];
+  hasMore: boolean;
   longtermCompletionsMap?: Record<string, Record<string, { dailyNote: string | null }>>;
   onRefresh: () => Promise<void>;
 }
 
-export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsMap = {}, onRefresh }: PlanDashboardProps) {
+export function PlanDashboard({
+  planId,
+  planTitle,
+  pastSummaries,
+  todayTasks,
+  futureTasks,
+  futureRemainingDates,
+  hasMore: initialHasMore,
+  longtermCompletionsMap = {},
+  onRefresh,
+}: PlanDashboardProps) {
   const t = useTranslations("plan");
   const tCommon = useTranslations("common");
   const tTask = useTranslations("task");
@@ -30,88 +56,128 @@ export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsMap
   const [importOpen, setImportOpen] = useState(false);
   const [pastCollapsed, setPastCollapsed] = useState(true);
 
+  // Past expanded: loaded day groups
+  const [pastLoading, setPastLoading] = useState(false);
+  const [expandedPastDates, setExpandedPastDates] = useState<LoadedDateGroup[]>([]);
+
+  // Future infinite scroll state
+  const [futureLoadedDates, setFutureLoadedDates] = useState<string[]>(futureRemainingDates);
+  const [futureLoadedGroups, setFutureLoadedGroups] = useState<LoadedDateGroup[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
   const todayStr = format(new Date(), "yyyy-MM-dd");
 
-  // Separate daily and longterm tasks
-  const dailyTasks = tasks.filter((t) => t.taskType !== "longterm");
-  const longtermTasks = tasks.filter((t) => t.taskType === "longterm");
-
-  // Group daily tasks by date
-  const tasksByDate = new Map<string, PlanTask[]>();
-  for (const task of dailyTasks) {
-    const existing = tasksByDate.get(task.planDate) || [];
-    existing.push(task);
-    tasksByDate.set(task.planDate, existing);
-  }
-
-  // For longterm tasks, add them to every date in their range
-  for (const lt of longtermTasks) {
-    const start = lt.startDate || lt.planDate;
-    const end = lt.endDate || todayStr;
-    const effectiveEnd = end > todayStr && !lt.endDate ? todayStr : end;
-
-    if (start <= effectiveEnd) {
-      try {
-        const startDate = new Date(start + "T00:00:00");
-        const endDate = new Date(effectiveEnd + "T00:00:00");
-        const current = new Date(startDate);
-        while (current <= endDate) {
-          const dateStr = format(current, "yyyy-MM-dd");
-          const existing = tasksByDate.get(dateStr) || [];
-          if (!existing.find((t) => t.id === lt.id)) {
-            existing.push(lt);
-            tasksByDate.set(dateStr, existing);
-          }
-          current.setDate(current.getDate() + 1);
-        }
-      } catch {
-        const existing = tasksByDate.get(lt.planDate) || [];
-        if (!existing.find((t) => t.id === lt.id)) {
-          existing.push(lt);
-          tasksByDate.set(lt.planDate, existing);
-        }
+  // Group todayTasks and futureTasks by date for display
+  const groupByDate = (tasks: PlanTask[]): Map<string, PlanTask[]> => {
+    const map = new Map<string, PlanTask[]>();
+    for (const task of tasks) {
+      const existing = map.get(task.planDate) || [];
+      if (!existing.find((t) => t.id === task.id)) {
+        existing.push(task);
       }
+      map.set(task.planDate, existing);
     }
-  }
-
-  // Sort tasks within each date
-  for (const [, dateTasks] of tasksByDate) {
-    dateTasks.sort((a, b) => {
-      if (a.taskType === "longterm" && b.taskType !== "longterm") return 1;
-      if (a.taskType !== "longterm" && b.taskType === "longterm") return -1;
-      return a.sortOrder - b.sortOrder;
-    });
-  }
-
-  // Categorize dates
-  const pastDates: string[] = [];
-  const todayDates: string[] = [];
-  const futureDates: string[] = [];
-
-  for (const [date] of tasksByDate) {
-    if (date < todayStr) {
-      pastDates.push(date);
-    } else if (date === todayStr) {
-      todayDates.push(date);
-    } else {
-      futureDates.push(date);
+    // Sort tasks within each date
+    for (const [, dateTasks] of map) {
+      dateTasks.sort((a, b) => {
+        if (a.taskType === "longterm" && b.taskType !== "longterm") return 1;
+        if (a.taskType !== "longterm" && b.taskType === "longterm") return -1;
+        return a.sortOrder - b.sortOrder;
+      });
     }
-  }
+    return map;
+  };
 
-  pastDates.sort();
-  todayDates.sort();
-  futureDates.sort();
+  // Today tasks grouped
+  const todayGrouped = groupByDate(todayTasks);
+  const todayDates = Array.from(todayGrouped.keys()).sort();
 
-  const allDates = [...pastDates, ...todayDates, ...futureDates];
-  const existingDates = allDates.length > 0 ? allDates : [];
+  // Future tasks grouped (initial batch)
+  const futureGrouped = groupByDate(futureTasks);
+  const futureDates = Array.from(futureGrouped.keys()).sort();
 
-  // Past tasks stats (only daily tasks)
-  const pastTasks = pastDates.flatMap((d) => (tasksByDate.get(d) || []).filter((t) => t.taskType !== "longterm"));
-  const pastCompleted = pastTasks.filter((t) => t.isCompleted).length;
+  // Handle expand past tasks: load all past dates at once
+  const handleExpandPast = useCallback(async () => {
+    if (expandedPastDates.length > 0) {
+      setPastCollapsed(!pastCollapsed);
+      return;
+    }
+    if (pastSummaries.length === 0) return;
+
+    setPastLoading(true);
+    try {
+      const oldestDate = pastSummaries[0].date;
+      const newestDate = pastSummaries[pastSummaries.length - 1].date;
+      const result = await getTasksByDateRange(planId, oldestDate, newestDate);
+      if (result) {
+        setExpandedPastDates(result);
+        setPastCollapsed(false);
+      }
+    } catch {
+      // silent
+    } finally {
+      setPastLoading(false);
+    }
+  }, [pastSummaries, expandedPastDates, pastCollapsed, planId]);
+
+  // Load more future tasks
+  const loadMoreFuture = useCallback(async () => {
+    if (loadingMore || futureLoadedDates.length === 0) return;
+    setLoadingMore(true);
+    try {
+      const BATCH_SIZE = 10;
+      const datesToLoad = futureLoadedDates.slice(0, 30); // load up to 30 dates at a time
+      const remainingDates = futureLoadedDates.slice(30);
+
+      const startDate = datesToLoad[0];
+      const endDate = datesToLoad[datesToLoad.length - 1];
+      const result = await getTasksByDateRange(planId, startDate, endDate);
+
+      if (result) {
+        setFutureLoadedGroups((prev) => [...prev, ...result]);
+        setFutureLoadedDates(remainingDates);
+        setHasMore(remainingDates.length > 0);
+      }
+    } catch {
+      // silent
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, futureLoadedDates, planId]);
+
+  // IntersectionObserver for infinite scroll
+  useEffect(() => {
+    if (!hasMore || !sentinelRef.current) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !loadingMore) {
+          loadMoreFuture();
+        }
+      },
+      { rootMargin: "200px" }
+    );
+
+    observer.observe(sentinelRef.current);
+    return () => observer.disconnect();
+  }, [hasMore, loadingMore, loadMoreFuture]);
+
+  // Past stats
+  const pastTotalTasks = pastSummaries.reduce((sum, s) => sum + s.totalTasks, 0);
+  const pastCompletedTasks = pastSummaries.reduce((sum, s) => sum + s.completedTasks, 0);
+
+  // All tasks for export (today + future loaded)
+  const allTasksForExport = [
+    ...todayTasks,
+    ...futureTasks,
+    ...futureLoadedGroups.flatMap((g) => g.tasks),
+  ];
 
   const handleExport = () => {
-    if (tasks.length === 0) return;
-    const data = tasks
+    if (allTasksForExport.length === 0) return;
+    const data = allTasksForExport
       .sort((a, b) => a.planDate.localeCompare(b.planDate) || a.sortOrder - b.sortOrder)
       .map((t) => ({
         "日期": t.planDate,
@@ -132,11 +198,20 @@ export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsMap
     XLSX.writeFile(wb, `${planTitle || "PlanFlow"}_任务导出.xlsx`);
   };
 
+  const existingDates = [
+    ...pastSummaries.map((s) => s.date),
+    ...todayDates,
+    ...futureDates,
+    ...futureLoadedGroups.map((g) => g.date),
+  ];
+
+  const isEmpty = pastSummaries.length === 0 && todayTasks.length === 0 && futureTasks.length === 0;
+
   return (
     <div className="space-y-6">
       {/* Action buttons */}
       <div className="flex justify-end gap-2 flex-wrap">
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={tasks.length === 0}>
+        <Button variant="outline" size="sm" onClick={handleExport} disabled={allTasksForExport.length === 0}>
           <Download className="h-4 w-4 mr-1.5" />
           {tCommon("export")}
         </Button>
@@ -150,11 +225,17 @@ export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsMap
         </Button>
       </div>
 
-      {/* Past tasks: single collapsed container */}
-      {pastDates.length > 0 && (
+      {/* Past tasks: collapsed summary */}
+      {pastSummaries.length > 0 && (
         <Card
           className="cursor-pointer select-none hover:shadow-sm transition-shadow"
-          onClick={() => setPastCollapsed(!pastCollapsed)}
+          onClick={() => {
+            if (!pastCollapsed && expandedPastDates.length > 0) {
+              setPastCollapsed(true);
+            } else {
+              handleExpandPast();
+            }
+          }}
         >
           <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-4">
             <div className="flex items-center gap-2">
@@ -165,40 +246,90 @@ export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsMap
               )}
               <span className="text-sm font-medium">{t("pastTasks")}</span>
               <Badge variant="secondary" className="text-xs ml-1">
-                {t("pastDays", { count: pastDates.length })}
+                {t("pastDays", { count: pastSummaries.length })}
               </Badge>
+              {pastLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground ml-1" />}
             </div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{t("tasksCompleted", { completed: pastCompleted, total: pastTasks.length })}</span>
+              <span>{t("tasksCompleted", { completed: pastCompletedTasks, total: pastTotalTasks })}</span>
             </div>
           </div>
         </Card>
       )}
 
       {/* Past tasks expanded content */}
-      {!pastCollapsed && pastDates.length > 0 && (
+      {!pastCollapsed && expandedPastDates.length > 0 && (
         <div className="space-y-4 sm:space-y-3 pl-2 border-l-2 border-muted ml-2">
-          {pastDates.map((date) => {
-            const dateTasks = tasksByDate.get(date) || [];
-            return (
-              <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} longtermCompletionsMap={longtermCompletionsMap} />
-            );
-          })}
+          {expandedPastDates.map((group) => (
+            <PlanDayGroup
+              key={group.date}
+              date={group.date}
+              tasks={group.tasks}
+              defaultCollapsed={false}
+              onRefresh={onRefresh}
+              longtermCompletionsMap={longtermCompletionsMap}
+            />
+          ))}
         </div>
       )}
 
-      {/* Today + Future */}
-      <div className="space-y-6 sm:space-y-5">
-        {[...todayDates, ...futureDates].map((date) => {
-          const dateTasks = tasksByDate.get(date) || [];
-          return (
-            <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} longtermCompletionsMap={longtermCompletionsMap} />
-          );
-        })}
-      </div>
+      {/* Today */}
+      {todayDates.map((date) => {
+        const dateTasks = todayGrouped.get(date) || [];
+        return (
+          <PlanDayGroup
+            key={date}
+            date={date}
+            tasks={dateTasks}
+            defaultCollapsed={false}
+            onRefresh={onRefresh}
+            longtermCompletionsMap={longtermCompletionsMap}
+          />
+        );
+      })}
+
+      {/* Future tasks (initial batch) */}
+      {futureDates.map((date) => {
+        const dateTasks = futureGrouped.get(date) || [];
+        return (
+          <PlanDayGroup
+            key={date}
+            date={date}
+            tasks={dateTasks}
+            defaultCollapsed={false}
+            onRefresh={onRefresh}
+            longtermCompletionsMap={longtermCompletionsMap}
+          />
+        );
+      })}
+
+      {/* Future tasks (loaded on demand) */}
+      {futureLoadedGroups.map((group) => (
+        <PlanDayGroup
+          key={group.date}
+          date={group.date}
+          tasks={group.tasks}
+          defaultCollapsed={false}
+          onRefresh={onRefresh}
+          longtermCompletionsMap={longtermCompletionsMap}
+        />
+      ))}
+
+      {/* Load more sentinel */}
+      {hasMore && (
+        <div ref={sentinelRef} className="flex items-center justify-center py-6">
+          {loadingMore ? (
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          ) : (
+            <Button variant="ghost" size="sm" onClick={loadMoreFuture}>
+              {t("loadMore")}
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Empty state */}
-      {tasks.length === 0 && (
+      {isEmpty && (
         <div className="text-center py-16">
           <p className="text-muted-foreground mb-4">{t("noTasks")}</p>
         </div>

@@ -73,7 +73,11 @@
     "loadFailed": "加载计划失败",
     "noTasks": "暂无任务，点击上方按钮添加第一个任务",
     "tasksCompleted": "{completed}/{total} 已完成",
-    "days": "{count} 天"
+    "days": "{count} 天",
+    "loadMore": "加载更多",
+    "loadingTasks": "加载中...",
+    "pastTotal": "{total} 条任务",
+    "expandPast": "点击展开查看"
   },
   "import": {
     "title": "批量导入任务",

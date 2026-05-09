@@ -73,7 +73,11 @@
     "loadFailed": "Failed to load plan",
     "noTasks": "No tasks yet. Click the button above to add your first task.",
     "tasksCompleted": "{completed}/{total} completed",
-    "days": "{count} days"
+    "days": "{count} days",
+    "loadMore": "Load more",
+    "loadingTasks": "Loading...",
+    "pastTotal": "{total} tasks",
+    "expandPast": "Click to expand"
   },
   "import": {
     "title": "Bulk Import Tasks",

@@ -1,4 +1,4 @@
-import { getPlans, getPlanById } from "@/app/actions/plans";
+import { getPlans, getPlanSummary } from "@/app/actions/plans";
 import { getCurrentUser } from "@/lib/auth";
 import { PlanWorkspace } from "@/features/plans/components/plan-workspace";
 import { Button } from "@/components/ui/button";
@@ -163,7 +163,7 @@ export default async function HomePage({
     : null;
 
   const selectedPlan = targetPlan || plans[0];
-  const planDetail = await getPlanById(selectedPlan.id);
+  const planDetail = await getPlanSummary(selectedPlan.id);
 
   return (
     <Suspense>

@@ -1,4 +1,4 @@
-import { getPlanById, getPlans } from "@/app/actions/plans";
+import { getPlanSummary, getPlans } from "@/app/actions/plans";
 import { PlanWorkspace } from "@/features/plans/components/plan-workspace";
 import { notFound } from "next/navigation";
 
@@ -8,7 +8,7 @@ interface PlanDetailPageProps {
 
 export default async function PlanDetailPage({ params }: PlanDetailPageProps) {
   const { planId } = await params;
-  const plan = await getPlanById(planId);
+  const plan = await getPlanSummary(planId);
 
   if (!plan) {
     notFound();

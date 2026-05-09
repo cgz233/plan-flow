@@ -18,14 +18,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { deletePlan } from "@/app/actions/plans";
-import { getPlanById } from "@/app/actions/plans";
+import { deletePlan, getPlanSummary } from "@/app/actions/plans";
 import { getStreak } from "@/app/actions/tasks";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Loader2, Flame } from "lucide-react";
 import type { PlanTask } from "@/db/schema";
 
-interface PlanSummary {
+interface PlanSummaryTab {
   id: string;
   title: string;
   description: string | null;
@@ -34,17 +33,27 @@ interface PlanSummary {
   completionRate: number;
 }
 
-interface PlanDetail {
+interface PastDateSummary {
+  date: string;
+  totalTasks: number;
+  completedTasks: number;
+}
+
+interface PlanSummaryData {
   id: string;
   title: string;
   description: string | null;
-  tasks: PlanTask[];
+  pastSummaries: PastDateSummary[];
+  todayTasks: PlanTask[];
+  futureTasks: PlanTask[];
+  futureRemainingDates: string[];
+  hasMore: boolean;
   longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>>;
 }
 
 interface PlanWorkspaceProps {
-  plans: PlanSummary[];
-  initialPlan: PlanDetail | null;
+  plans: PlanSummaryTab[];
+  initialPlan: PlanSummaryData | null;
 }
 
 export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
@@ -56,7 +65,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
   const [activePlanId, setActivePlanId] = useState<string | null>(
     initialPlan?.id || (plans.length > 0 ? plans[0].id : null)
   );
-  const [activePlan, setActivePlan] = useState<PlanDetail | null>(initialPlan);
+  const [activePlan, setActivePlan] = useState<PlanSummaryData | null>(initialPlan);
   const [isLoading, setIsLoading] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
@@ -82,7 +91,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
     if (planId === activePlanId) return;
     setIsLoading(true);
     try {
-      const detail = await getPlanById(planId);
+      const detail = await getPlanSummary(planId);
       if (detail) {
         setActivePlan(detail);
         setActivePlanId(planId);
@@ -104,7 +113,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
     if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     refreshTimerRef.current = setTimeout(async () => {
       try {
-        const detail = await getPlanById(activePlanId);
+        const detail = await getPlanSummary(activePlanId);
         if (detail) {
           setActivePlan(detail);
           fetchStreak(activePlanId);
@@ -126,7 +135,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
       const remaining = plans.filter((p) => p.id !== activePlanId);
       if (remaining.length > 0) {
         const nextId = remaining[0].id;
-        const detail = await getPlanById(nextId);
+        const detail = await getPlanSummary(nextId);
         setActivePlan(detail);
         setActivePlanId(nextId);
         router.replace(`/?planId=${nextId}`, { scroll: false });
@@ -238,7 +247,11 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
           planId={activePlanId}
           planTitle={activePlan.title}
           planDescription={activePlan.description}
-          tasks={activePlan.tasks}
+          pastSummaries={activePlan.pastSummaries}
+          todayTasks={activePlan.todayTasks}
+          futureTasks={activePlan.futureTasks}
+          futureRemainingDates={activePlan.futureRemainingDates}
+          hasMore={activePlan.hasMore}
           longtermCompletionsMap={activePlan.longtermCompletionsMap}
           onRefresh={refreshPlan}
         />
