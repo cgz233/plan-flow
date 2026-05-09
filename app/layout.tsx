@@ -43,9 +43,17 @@ export default async function RootLayout({
           </header>
           <main className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">{children}</main>
         </div>
-        <footer className="border-t py-4">
-          <div className="container mx-auto px-4 sm:px-6 text-center text-xs text-muted-foreground">
-            鲁ICP备2023002307号-2
+        <footer className="border-t py-6">
+          <div className="container mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>© {new Date().getFullYear()} GeekZero. All rights reserved.</span>
+            <a
+              href="https://beian.miit.gov.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-foreground transition-colors"
+            >
+              鲁ICP备2023002307号-2
+            </a>
           </div>
         </footer>
         <Toaster position="top-center" />
