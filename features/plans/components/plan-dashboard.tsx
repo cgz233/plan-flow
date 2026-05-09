@@ -18,11 +18,11 @@ interface PlanDashboardProps {
   planTitle: string;
   planDescription: string | null;
   tasks: PlanTask[];
-  longtermCompletionsToday?: Record<string, { dailyNote: string | null }>;
+  longtermCompletionsMap?: Record<string, Record<string, { dailyNote: string | null }>>;
   onRefresh: () => Promise<void>;
 }
 
-export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsToday = {}, onRefresh }: PlanDashboardProps) {
+export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsMap = {}, onRefresh }: PlanDashboardProps) {
   const t = useTranslations("plan");
   const tCommon = useTranslations("common");
   const tTask = useTranslations("task");
@@ -181,7 +181,7 @@ export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsTod
           {pastDates.map((date) => {
             const dateTasks = tasksByDate.get(date) || [];
             return (
-              <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} longtermCompletionsToday={longtermCompletionsToday} />
+              <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} longtermCompletionsMap={longtermCompletionsMap} />
             );
           })}
         </div>
@@ -192,7 +192,7 @@ export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsTod
         {[...todayDates, ...futureDates].map((date) => {
           const dateTasks = tasksByDate.get(date) || [];
           return (
-            <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} longtermCompletionsToday={longtermCompletionsToday} />
+            <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} longtermCompletionsMap={longtermCompletionsMap} />
           );
         })}
       </div>

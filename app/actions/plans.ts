@@ -124,35 +124,35 @@ export async function getPlanById(planId: string) {
     .from(planTasks)
     .where(eq(planTasks.planId, planId));
 
-  // Get today's longterm completions for this plan's longterm tasks
+  // Get all longterm completions for this plan's longterm tasks
   const longtermTaskIds = tasks.filter((t) => t.taskType === "longterm").map((t) => t.id);
-  const todayStr = format(new Date(), "yyyy-MM-dd");
 
-  let longtermCompletionsToday: Record<string, { dailyNote: string | null }> = {};
+  // taskId -> date -> { dailyNote }
+  let longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>> = {};
 
   if (longtermTaskIds.length > 0) {
     const completions = await db
       .select()
       .from(longtermCompletions)
       .where(
-        and(
-          sql`${longtermCompletions.taskId} IN (${sql.join(
-            longtermTaskIds.map((id) => sql`${id}`),
-            sql`, `
-          )})`,
-          eq(longtermCompletions.completedDate, todayStr)
-        )
+        sql`${longtermCompletions.taskId} IN (${sql.join(
+          longtermTaskIds.map((id) => sql`${id}`),
+          sql`, `
+        )})`
       );
 
     for (const c of completions) {
-      longtermCompletionsToday[c.taskId] = { dailyNote: c.dailyNote };
+      if (!longtermCompletionsMap[c.taskId]) {
+        longtermCompletionsMap[c.taskId] = {};
+      }
+      longtermCompletionsMap[c.taskId][c.completedDate] = { dailyNote: c.dailyNote };
     }
   }
 
   return {
     ...plan[0],
     tasks,
-    longtermCompletionsToday,
+    longtermCompletionsMap,
   };
 }
 

@@ -17,10 +17,10 @@ interface PlanDayGroupProps {
   tasks: PlanTask[];
   defaultCollapsed?: boolean;
   onRefresh?: () => Promise<void>;
-  longtermCompletionsToday?: Record<string, { dailyNote: string | null }>;
+  longtermCompletionsMap?: Record<string, Record<string, { dailyNote: string | null }>>;
 }
 
-export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh, longtermCompletionsToday = {} }: PlanDayGroupProps) {
+export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh, longtermCompletionsMap = {} }: PlanDayGroupProps) {
   const t = useTranslations("plan");
   const locale = useLocale();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
@@ -81,12 +81,13 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
           <div className="space-y-4 sm:space-y-3">
             {tasks.map((task, index) => (
               <TaskItem
-                key={task.id}
+                key={`${task.id}-${date}`}
                 task={task}
                 displayIndex={index + 1}
                 onRefresh={onRefresh}
-                longtermCompletedToday={task.taskType === "longterm" && date === todayStr ? !!longtermCompletionsToday[task.id] : undefined}
-                longtermDailyNote={task.taskType === "longterm" && date === todayStr ? longtermCompletionsToday[task.id]?.dailyNote : undefined}
+                longtermCompletedToday={task.taskType === "longterm" ? !!longtermCompletionsMap[task.id]?.[date] : undefined}
+                longtermDailyNote={task.taskType === "longterm" ? longtermCompletionsMap[task.id]?.[date]?.dailyNote : undefined}
+                longtermDate={task.taskType === "longterm" ? date : undefined}
               />
             ))}
           </div>

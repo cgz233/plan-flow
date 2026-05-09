@@ -242,28 +242,25 @@ export async function bulkImportTasks(planId: string, tasks: Array<{ title: stri
   return { success: true, count: values.length };
 }
 
-export async function completeLongtermTask(taskId: string, dailyNote?: string) {
+export async function completeLongtermTask(taskId: string, date: string, dailyNote?: string) {
   const user = await requireUser();
 
-  const validated = completeLongtermTaskSchema.parse({ taskId, dailyNote });
+  const validated = completeLongtermTaskSchema.parse({ taskId, date, dailyNote });
   await verifyTaskOwnership(validated.taskId, user.id);
 
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-
-  // Check if already completed today
+  // Check if already completed on this date
   const existing = await db
     .select()
     .from(longtermCompletions)
     .where(
       and(
         eq(longtermCompletions.taskId, validated.taskId),
-        eq(longtermCompletions.completedDate, todayStr)
+        eq(longtermCompletions.completedDate, validated.date)
       )
     )
     .limit(1);
 
   if (existing.length > 0) {
-    // Already completed today - update the note
     await db
       .update(longtermCompletions)
       .set({ dailyNote: validated.dailyNote || null })
@@ -272,7 +269,7 @@ export async function completeLongtermTask(taskId: string, dailyNote?: string) {
     await db.insert(longtermCompletions).values({
       id: generateId(),
       taskId: validated.taskId,
-      completedDate: todayStr,
+      completedDate: validated.date,
       dailyNote: validated.dailyNote || null,
     });
   }
@@ -281,18 +278,16 @@ export async function completeLongtermTask(taskId: string, dailyNote?: string) {
   return { success: true };
 }
 
-export async function uncompleteLongtermTask(taskId: string) {
+export async function uncompleteLongtermTask(taskId: string, date: string) {
   const user = await requireUser();
   await verifyTaskOwnership(taskId, user.id);
-
-  const todayStr = format(new Date(), "yyyy-MM-dd");
 
   await db
     .delete(longtermCompletions)
     .where(
       and(
         eq(longtermCompletions.taskId, taskId),
-        eq(longtermCompletions.completedDate, todayStr)
+        eq(longtermCompletions.completedDate, date)
       )
     );
 
@@ -331,7 +326,6 @@ export async function getLongtermCompletionsForDate(taskId: string, date: string
 export async function getStreak(planId: string) {
   const user = await requireUser();
 
-  // Verify plan ownership
   const plan = await db
     .select()
     .from(plans)
@@ -342,45 +336,22 @@ export async function getStreak(planId: string) {
     return { streak: 0, lastCompletedDate: null };
   }
 
-  // Get all tasks for this plan
-  const allTasks = await db
+  // Only count daily tasks for streak (long-term tasks have separate tracking)
+  const dailyTasks = await db
     .select()
     .from(planTasks)
-    .where(eq(planTasks.planId, planId));
+    .where(and(eq(planTasks.planId, planId), eq(planTasks.taskType, "daily")));
 
-  if (allTasks.length === 0) {
+  if (dailyTasks.length === 0) {
     return { streak: 0, lastCompletedDate: null };
   }
 
-  // Group tasks by date
-  const tasksByDate = new Map<string, typeof allTasks>();
-  for (const task of allTasks) {
+  // Group daily tasks by date
+  const tasksByDate = new Map<string, typeof dailyTasks>();
+  for (const task of dailyTasks) {
     const existing = tasksByDate.get(task.planDate) || [];
     existing.push(task);
     tasksByDate.set(task.planDate, existing);
-  }
-
-  // Get all longterm tasks and their completions
-  const longtermTasks = allTasks.filter((t) => t.taskType === "longterm");
-  const longtermCompletionsMap = new Map<string, Set<string>>();
-
-  if (longtermTasks.length > 0) {
-    const allCompletions = await db
-      .select()
-      .from(longtermCompletions)
-      .where(
-        sql`${longtermCompletions.taskId} IN (${sql.join(
-          longtermTasks.map((t) => sql`${t.id}`),
-          sql`, `
-        )})`
-      );
-
-    for (const c of allCompletions) {
-      if (!longtermCompletionsMap.has(c.taskId)) {
-        longtermCompletionsMap.set(c.taskId, new Set());
-      }
-      longtermCompletionsMap.get(c.taskId)!.add(c.completedDate);
-    }
   }
 
   // Calculate streak: start from today, go backwards
@@ -388,56 +359,33 @@ export async function getStreak(planId: string) {
   let currentDate = new Date();
   const todayStr = format(currentDate, "yyyy-MM-dd");
 
-  // Check if today has tasks - if not, start from yesterday
-  const todayTasks = tasksByDate.get(todayStr);
-  const todayLongterm = longtermTasks.filter(
-    (t) => t.startDate && t.startDate <= todayStr && (!t.endDate || t.endDate >= todayStr)
-  );
-
-  if (!todayTasks && todayLongterm.length === 0) {
+  // If today has no daily tasks, start from yesterday
+  if (!tasksByDate.has(todayStr)) {
     currentDate = subDays(currentDate, 1);
   }
 
   // eslint-disable-next-line no-constant-condition
   while (true) {
     const dateStr = format(currentDate, "yyyy-MM-dd");
+    const dayTasks = tasksByDate.get(dateStr);
 
-    // Get daily tasks for this date
-    const dailyTasks = tasksByDate.get(dateStr) || [];
-
-    // Get longterm tasks active on this date
-    const activeLongterm = longtermTasks.filter(
-      (t) => t.startDate && t.startDate <= dateStr && (!t.endDate || t.endDate >= dateStr)
-    );
-
-    // If no tasks at all on this date, skip (don't break streak)
-    if (dailyTasks.length === 0 && activeLongterm.length === 0) {
+    // No daily tasks on this date — skip without breaking streak
+    if (!dayTasks) {
       currentDate = subDays(currentDate, 1);
-      // Don't break streak, but also don't increment
-      // Stop if we've gone back too far (1 year)
       if (streak === 0 && format(currentDate, "yyyy-MM-dd") < format(subDays(new Date(), 365), "yyyy-MM-dd")) {
         break;
       }
       continue;
     }
 
-    // Check if all daily tasks are completed
-    const allDailyCompleted = dailyTasks.every((t) => t.isCompleted);
-
-    // Check if all active longterm tasks are completed on this date
-    const allLongtermCompleted = activeLongterm.every((t) => {
-      const completions = longtermCompletionsMap.get(t.id);
-      return completions && completions.has(dateStr);
-    });
-
-    if (allDailyCompleted && allLongtermCompleted) {
+    // Check if all daily tasks on this date are completed
+    if (dayTasks.every((t) => t.isCompleted)) {
       streak++;
       currentDate = subDays(currentDate, 1);
     } else {
       break;
     }
 
-    // Safety: stop after 1 year
     if (streak > 365) break;
   }
 

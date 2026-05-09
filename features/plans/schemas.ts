@@ -45,6 +45,7 @@ export const moveTaskDateSchema = z.object({
 
 export const completeLongtermTaskSchema = z.object({
   taskId: z.string().min(1),
+  date: z.string().min(1),
   dailyNote: z.string().max(500).optional(),
 });
 

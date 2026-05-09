@@ -28,9 +28,10 @@ interface TaskItemProps {
   onRefresh?: () => Promise<void>;
   longtermCompletedToday?: boolean;
   longtermDailyNote?: string | null;
+  longtermDate?: string;
 }
 
-export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday, longtermDailyNote }: TaskItemProps) {
+export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday, longtermDailyNote, longtermDate }: TaskItemProps) {
   const t = useTranslations("task");
   const tCommon = useTranslations("common");
   const [isLoading, setIsLoading] = useState(false);
@@ -82,11 +83,12 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
   };
 
   const handleLongtermComplete = async () => {
+    if (!longtermDate) return;
     setIsLoading(true);
     setOptimisticLongtermDone(true);
 
     try {
-      await completeLongtermTask(task.id, dailyNote || undefined);
+      await completeLongtermTask(task.id, longtermDate, dailyNote || undefined);
       toast.success(t("todayCompleted"));
       setShowNoteInput(false);
       await onRefresh?.();
@@ -99,11 +101,12 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
   };
 
   const handleLongtermUncomplete = async () => {
+    if (!longtermDate) return;
     setIsLoading(true);
     setOptimisticLongtermDone(false);
 
     try {
-      await uncompleteLongtermTask(task.id);
+      await uncompleteLongtermTask(task.id, longtermDate);
       toast.success(t("todayUncompleted"));
       await onRefresh?.();
     } catch {

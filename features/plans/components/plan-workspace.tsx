@@ -40,7 +40,7 @@ interface PlanDetail {
   title: string;
   description: string | null;
   tasks: PlanTask[];
-  longtermCompletionsToday: Record<string, { dailyNote: string | null }>;
+  longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>>;
 }
 
 interface PlanWorkspaceProps {
@@ -118,6 +118,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
     try {
       await deletePlan(activePlanId);
       toast.success(t("planDeleted"));
+      setIsDeleting(false);
       // Switch to next plan or clear
       const remaining = plans.filter((p) => p.id !== activePlanId);
       if (remaining.length > 0) {
@@ -145,7 +146,8 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
       {/* Top bar: plan tabs + actions */}
       <div className="flex flex-col gap-4">
         {/* Plan tabs */}
-        <div className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-thin">
+        <div className="w-full overflow-x-auto pb-1" style={{ WebkitOverflowScrolling: "touch" }}>
+          <div className="flex items-center gap-2.5">
           {plans.map((plan) => (
             <button
               key={plan.id}
@@ -176,6 +178,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
             <Plus className="h-4 w-4" />
             {tCommon("new")}
           </Link>
+          </div>
         </div>
 
         {/* Active plan actions + progress */}
@@ -233,7 +236,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
           planTitle={activePlan.title}
           planDescription={activePlan.description}
           tasks={activePlan.tasks}
-          longtermCompletionsToday={activePlan.longtermCompletionsToday}
+          longtermCompletionsMap={activePlan.longtermCompletionsMap}
           onRefresh={refreshPlan}
         />
       )}
