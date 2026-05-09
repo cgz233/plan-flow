@@ -28,11 +28,11 @@ export default async function RootLayout({
               <a href="/" className="text-lg font-semibold tracking-tight">
                 PlanFlow
               </a>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                 {user && (
                   <a
                     href="/plans/new"
-                    className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-4 py-2"
+                    className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-3 sm:px-4 py-2"
                   >
                     新建计划
                   </a>
@@ -43,6 +43,11 @@ export default async function RootLayout({
           </header>
           <main className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">{children}</main>
         </div>
+        <footer className="border-t py-4">
+          <div className="container mx-auto px-4 sm:px-6 text-center text-xs text-muted-foreground">
+            鲁ICP备2023002307号-2
+          </div>
+        </footer>
         <Toaster position="top-center" />
       </body>
     </html>

@@ -35,3 +35,42 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Celebration animations */
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-10px) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(400px) rotate(720deg) scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes slide-down {
+  0% {
+    transform: translate(-50%, -30px);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+  85% {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -10px);
+    opacity: 0;
+  }
+}
+
+.confetti-piece {
+  animation: confetti-fall 2.5s ease-out forwards;
+}
+
+.animate-slide-down {
+  animation: slide-down 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

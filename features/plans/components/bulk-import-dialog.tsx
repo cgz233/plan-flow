@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -25,6 +26,7 @@ interface BulkImportDialogProps {
   planId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onRefresh?: () => Promise<void>;
 }
 
 function parseExcelFile(file: File): Promise<ParsedTask[]> {
@@ -70,7 +72,7 @@ function parseExcelFile(file: File): Promise<ParsedTask[]> {
   });
 }
 
-export function BulkImportDialog({ planId, open, onOpenChange }: BulkImportDialogProps) {
+export function BulkImportDialog({ planId, open, onOpenChange, onRefresh }: BulkImportDialogProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -136,6 +138,7 @@ export function BulkImportDialog({ planId, open, onOpenChange }: BulkImportDialo
         toast.success(`成功导入 ${result.count} 个任务`);
         reset();
         onOpenChange(false);
+        await onRefresh?.();
       } else {
         toast.error(result.error || "导入失败");
       }
@@ -174,16 +177,19 @@ export function BulkImportDialog({ planId, open, onOpenChange }: BulkImportDialo
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>批量导入任务</DialogTitle>
+          <DialogDescription>
+            上传 Excel 或 CSV 文件，自动解析并导入任务
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {/* Download sample */}
-          <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border bg-muted/30 p-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <FileSpreadsheet className="h-4 w-4" />
+              <FileSpreadsheet className="h-4 w-4 shrink-0" />
               <span>不确定格式？下载示例文件参考</span>
             </div>
-            <Button variant="outline" size="sm" onClick={handleDownloadSample}>
+            <Button variant="outline" size="sm" onClick={handleDownloadSample} className="shrink-0">
               <Download className="h-4 w-4 mr-1" />
               下载模板
             </Button>
@@ -249,18 +255,13 @@ export function BulkImportDialog({ planId, open, onOpenChange }: BulkImportDialo
                   <X className="h-4 w-4" />
                 </Button>
               </div>
-              <div className="max-h-48 overflow-y-auto rounded-lg border divide-y">
+              <div className="max-h-60 overflow-y-auto rounded-lg border divide-y">
                 {parsedTasks.map((task, i) => (
                   <div key={i} className="flex items-center gap-3 px-3 py-2 text-sm">
                     <span className="text-muted-foreground shrink-0 w-20">
                       {task.planDate}
                     </span>
                     <span className="font-medium truncate flex-1">{task.title}</span>
-                    {task.note && (
-                      <span className="text-muted-foreground truncate hidden sm:inline">
-                        {task.note}
-                      </span>
-                    )}
                   </div>
                 ))}
               </div>

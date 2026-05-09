@@ -21,9 +21,10 @@ interface AddTaskDialogProps {
   existingDates: string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onRefresh?: () => Promise<void>;
 }
 
-export function AddTaskDialog({ planId, existingDates, open, onOpenChange }: AddTaskDialogProps) {
+export function AddTaskDialog({ planId, existingDates, open, onOpenChange, onRefresh }: AddTaskDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
@@ -52,6 +53,7 @@ export function AddTaskDialog({ planId, existingDates, open, onOpenChange }: Add
         setNote("");
         setPlanDate(format(new Date(), "yyyy-MM-dd"));
         onOpenChange(false);
+        await onRefresh?.();
       } else {
         toast.error(result.error || "添加失败");
       }

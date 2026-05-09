@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PlanDashboard } from "./plan-dashboard";
 import { PlanEditDialog } from "./plan-edit-dialog";
 import { Button } from "@/components/ui/button";
@@ -47,6 +47,8 @@ interface PlanWorkspaceProps {
 
 export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+
   const [activePlanId, setActivePlanId] = useState<string | null>(
     initialPlan?.id || (plans.length > 0 ? plans[0].id : null)
   );
@@ -64,11 +66,24 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
       if (detail) {
         setActivePlan(detail);
         setActivePlanId(planId);
+        router.replace(`/?planId=${planId}`, { scroll: false });
       }
     } catch {
       toast.error("加载计划失败");
     } finally {
       setIsLoading(false);
+    }
+  }, [activePlanId, router]);
+
+  const refreshPlan = useCallback(async () => {
+    if (!activePlanId) return;
+    try {
+      const detail = await getPlanById(activePlanId);
+      if (detail) {
+        setActivePlan(detail);
+      }
+    } catch {
+      // silent
     }
   }, [activePlanId]);
 
@@ -85,9 +100,11 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
         const detail = await getPlanById(nextId);
         setActivePlan(detail);
         setActivePlanId(nextId);
+        router.replace(`/?planId=${nextId}`, { scroll: false });
       } else {
         setActivePlan(null);
         setActivePlanId(null);
+        router.replace("/", { scroll: false });
       }
       router.refresh();
     } catch {
@@ -185,6 +202,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
           planTitle={activePlan.title}
           planDescription={activePlan.description}
           tasks={activePlan.tasks}
+          onRefresh={refreshPlan}
         />
       )}
 

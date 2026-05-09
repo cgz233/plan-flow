@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { TaskItem } from "./task-item";
+import { CelebrationEffect } from "./celebration-effect";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { zhCN } from "date-fns/locale";
@@ -14,19 +15,35 @@ interface PlanDayGroupProps {
   date: string;
   tasks: PlanTask[];
   defaultCollapsed?: boolean;
+  onRefresh?: () => Promise<void>;
 }
 
-export function PlanDayGroup({ date, tasks, defaultCollapsed = false }: PlanDayGroupProps) {
+export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh }: PlanDayGroupProps) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const prevAllCompletedRef = useRef(false);
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.isCompleted).length;
   const completionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const isToday = date === todayStr;
   const formattedDate = format(parseISO(date), "M月d日 EEEE", { locale: zhCN });
   const isAllCompleted = totalTasks > 0 && completedTasks === totalTasks;
 
+  // Trigger celebration when today's tasks transition to all completed
+  useEffect(() => {
+    if (isToday && isAllCompleted && !prevAllCompletedRef.current) {
+      setShowCelebration(true);
+      const timer = setTimeout(() => setShowCelebration(false), 3500);
+      return () => clearTimeout(timer);
+    }
+    prevAllCompletedRef.current = isAllCompleted;
+  }, [isAllCompleted, isToday]);
+
   return (
-    <Card className={isAllCompleted ? "border-green-200 bg-green-50/30" : ""}>
+    <Card className={`relative ${isAllCompleted ? "border-green-200 bg-green-50/30" : ""}`}>
+      {showCelebration && <CelebrationEffect />}
       <CardHeader
         className="pb-4 sm:pb-4 cursor-pointer select-none"
         onClick={() => setCollapsed(!collapsed)}
@@ -57,7 +74,7 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false }: PlanDayG
         <CardContent>
           <div className="space-y-4 sm:space-y-3">
             {tasks.map((task, index) => (
-              <TaskItem key={task.id} task={task} displayIndex={index + 1} />
+              <TaskItem key={task.id} task={task} displayIndex={index + 1} onRefresh={onRefresh} />
             ))}
           </div>
         </CardContent>

@@ -23,9 +23,10 @@ import type { PlanTask } from "@/db/schema";
 interface TaskItemProps {
   task: PlanTask;
   displayIndex: number;
+  onRefresh?: () => Promise<void>;
 }
 
-export function TaskItem({ task, displayIndex }: TaskItemProps) {
+export function TaskItem({ task, displayIndex, onRefresh }: TaskItemProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [optimisticProgress, setOptimisticProgress] = useState(task.progress);
   const [optimisticCompleted, setOptimisticCompleted] = useState(task.isCompleted);
@@ -40,6 +41,7 @@ export function TaskItem({ task, displayIndex }: TaskItemProps) {
     try {
       await updateTaskProgress({ taskId: task.id, progress });
       toast.success(progress === 100 ? "任务已完成" : `进度已更新为 ${progress}%`);
+      await onRefresh?.();
     } catch {
       setOptimisticProgress(task.progress);
       setOptimisticCompleted(task.isCompleted);
@@ -58,6 +60,7 @@ export function TaskItem({ task, displayIndex }: TaskItemProps) {
     try {
       await toggleTaskComplete({ taskId: task.id, isCompleted: newCompleted });
       toast.success(newCompleted ? "任务已完成" : "已取消完成");
+      await onRefresh?.();
     } catch {
       setOptimisticCompleted(task.isCompleted);
       setOptimisticProgress(task.progress);
@@ -73,6 +76,7 @@ export function TaskItem({ task, displayIndex }: TaskItemProps) {
       const result = await moveTaskDate(task.id, direction);
       if (result.success) {
         toast.success(`任务已移动到 ${result.newDate}`);
+        await onRefresh?.();
       }
     } catch {
       toast.error("移动失败");
@@ -86,6 +90,7 @@ export function TaskItem({ task, displayIndex }: TaskItemProps) {
     try {
       await deleteTask(task.id);
       toast.success("任务已删除");
+      await onRefresh?.();
     } catch {
       toast.error("删除失败");
     } finally {
@@ -185,45 +190,50 @@ export function TaskItem({ task, displayIndex }: TaskItemProps) {
       </div>
 
       {/* Mobile layout: stacked */}
-      <div className="sm:hidden p-5 rounded-lg border bg-card space-y-4">
-        {/* Title row */}
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-muted-foreground font-mono w-6 text-center shrink-0">
+      <div className="sm:hidden rounded-lg border bg-card overflow-hidden">
+        {/* Index badge at top */}
+        <div className="flex items-center justify-between px-4 pt-3 pb-2">
+          <span className="inline-flex items-center justify-center h-6 min-w-[1.5rem] px-1.5 rounded bg-muted text-xs font-medium text-muted-foreground">
             {displayIndex}
           </span>
-          <span
-            className={`font-medium flex-1 min-w-0 truncate ${
-              optimisticCompleted ? "line-through text-muted-foreground" : ""
-            }`}
-          >
-            {task.title}
-          </span>
           {optimisticCompleted && (
-            <Badge variant="success" className="shrink-0 text-xs">
+            <Badge variant="success" className="text-xs">
               已完成
             </Badge>
           )}
         </div>
 
-        {/* Note */}
-        {task.note && (
-          <p className="text-sm text-muted-foreground pl-9 truncate">{task.note}</p>
-        )}
+        {/* Title + Note */}
+        <div className="px-4 pb-3">
+          <p
+            className={`font-medium ${
+              optimisticCompleted ? "line-through text-muted-foreground" : ""
+            }`}
+          >
+            {task.title}
+          </p>
+          {task.note && (
+            <p className="text-sm text-muted-foreground mt-1 truncate">{task.note}</p>
+          )}
+        </div>
 
-        {/* Actions */}
-        <div className="flex flex-wrap items-center gap-2.5 pl-9">
+        {/* Progress selector - full width */}
+        <div className="px-4 pb-3">
           <ProgressSelector
             value={optimisticProgress}
             onChange={handleProgressChange}
             disabled={isLoading}
           />
+        </div>
 
+        {/* Action buttons */}
+        <div className="flex items-center gap-2 px-4 pb-4">
           <Button
             variant={optimisticCompleted ? "outline" : "default"}
             size="sm"
             onClick={handleToggleComplete}
             disabled={isLoading}
-            className="h-9 shrink-0"
+            className="h-9 flex-1"
           >
             {isLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -233,7 +243,7 @@ export function TaskItem({ task, displayIndex }: TaskItemProps) {
             <span className="text-xs">{optimisticCompleted ? "取消" : "完成"}</span>
           </Button>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1">
             <Button
               variant="outline"
               size="icon"
@@ -261,7 +271,7 @@ export function TaskItem({ task, displayIndex }: TaskItemProps) {
             size="icon"
             onClick={() => setEditOpen(true)}
             disabled={isLoading}
-            className="h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground"
+            className="h-9 w-9 text-muted-foreground hover:text-foreground"
           >
             <Pencil className="h-4 w-4" />
           </Button>
@@ -271,7 +281,7 @@ export function TaskItem({ task, displayIndex }: TaskItemProps) {
             size="icon"
             onClick={() => setDeleteAlertOpen(true)}
             disabled={isLoading}
-            className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
+            className="h-9 w-9 text-muted-foreground hover:text-destructive"
           >
             <Trash2 className="h-4 w-4" />
           </Button>
@@ -302,6 +312,7 @@ export function TaskItem({ task, displayIndex }: TaskItemProps) {
         task={task}
         open={editOpen}
         onOpenChange={setEditOpen}
+        onRefresh={onRefresh}
       />
     </>
   );

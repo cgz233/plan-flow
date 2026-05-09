@@ -21,9 +21,10 @@ interface TaskEditDialogProps {
   task: PlanTask;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onRefresh?: () => Promise<void>;
 }
 
-export function TaskEditDialog({ task, open, onOpenChange }: TaskEditDialogProps) {
+export function TaskEditDialog({ task, open, onOpenChange, onRefresh }: TaskEditDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [title, setTitle] = useState(task.title);
   const [note, setNote] = useState(task.note || "");
@@ -41,6 +42,7 @@ export function TaskEditDialog({ task, open, onOpenChange }: TaskEditDialogProps
       await updateTask(task.id, { title, note: note || undefined, planDate });
       toast.success("任务已更新");
       onOpenChange(false);
+      await onRefresh?.();
     } catch {
       toast.error("更新失败");
     } finally {
