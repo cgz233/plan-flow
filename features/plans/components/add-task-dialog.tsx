@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,18 +23,27 @@ interface AddTaskDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onRefresh?: () => Promise<void>;
+  defaultDate?: string | null;
 }
 
-export function AddTaskDialog({ planId, existingDates, open, onOpenChange, onRefresh }: AddTaskDialogProps) {
+export function AddTaskDialog({ planId, existingDates, open, onOpenChange, onRefresh, defaultDate }: AddTaskDialogProps) {
   const t = useTranslations("task");
   const tCommon = useTranslations("common");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
-  const [planDate, setPlanDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [planDate, setPlanDate] = useState(defaultDate || format(new Date(), "yyyy-MM-dd"));
   const [taskType, setTaskType] = useState<"daily" | "longterm">("daily");
-  const [startDate, setStartDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [startDate, setStartDate] = useState(defaultDate || format(new Date(), "yyyy-MM-dd"));
   const [endDate, setEndDate] = useState("");
+
+  // Sync dates when defaultDate changes and dialog opens
+  useEffect(() => {
+    if (open) {
+      setPlanDate(defaultDate || format(new Date(), "yyyy-MM-dd"));
+      setStartDate(defaultDate || format(new Date(), "yyyy-MM-dd"));
+    }
+  }, [open, defaultDate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,8 +77,8 @@ export function AddTaskDialog({ planId, existingDates, open, onOpenChange, onRef
         toast.success(t("added"));
         setTitle("");
         setNote("");
-        setPlanDate(format(new Date(), "yyyy-MM-dd"));
-        setStartDate(format(new Date(), "yyyy-MM-dd"));
+        setPlanDate(defaultDate || format(new Date(), "yyyy-MM-dd"));
+        setStartDate(defaultDate || format(new Date(), "yyyy-MM-dd"));
         setEndDate("");
         setTaskType("daily");
         onOpenChange(false);

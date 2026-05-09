@@ -59,7 +59,12 @@
     "postponeConfirm": "Postpone tasks?",
     "postponeConfirmDesc": "All incomplete tasks from today onwards will be delayed by one day.",
     "postponeSuccess": "Postponed {count} tasks",
-    "postponeNoTasks": "No tasks to postpone"
+    "postponeNoTasks": "No tasks to postpone",
+    "advance": "Advance",
+    "advanceConfirm": "Are you sure you want to advance?",
+    "advanceConfirmDesc": "All incomplete daily tasks from tomorrow onwards will be moved 1 day earlier.",
+    "advanceSuccess": "Advanced {count} tasks",
+    "advanceNoTasks": "No tasks to advance"
   },
   "plan": {
     "pastTasks": "Past Tasks",

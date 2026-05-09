@@ -44,6 +44,12 @@ async function migrate() {
   `);
   console.log("✓ Added end_date column");
 
+  await pool.query(`
+    ALTER TABLE plans
+    ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
+  `);
+  console.log("✓ Added sort_order column to plans");
+
   // 2. Create longterm_completions table
   await pool.query(`
     CREATE TABLE IF NOT EXISTS longterm_completions (

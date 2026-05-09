@@ -16,6 +16,7 @@ export const plans = pgTable("plans", {
   title: text("title").notNull(),
   description: text("description"),
   startDate: text("start_date").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

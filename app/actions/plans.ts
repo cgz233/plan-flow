@@ -85,6 +85,12 @@ export async function getPlans() {
   const user = await requireUser();
   const allPlans = await db.select().from(plans).where(eq(plans.userId, user.id));
 
+  // Sort plans by sortOrder, then by createdAt
+  allPlans.sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+
   const plansWithStats = await Promise.all(
     allPlans.map(async (plan) => {
       const tasks = await db
@@ -192,6 +198,23 @@ export async function updatePlan(planId: string, input: { title: string; descrip
 
   revalidatePath("/");
   revalidatePath(`/plans/${planId}`);
+  return { success: true };
+}
+
+export async function updatePlanOrder(planIds: string[]) {
+  const user = await requireUser();
+
+  // We could verify ownership of all plans here, but simpler is to just update them
+  // with a WHERE condition that includes the user id.
+  for (let i = 0; i < planIds.length; i++) {
+    const planId = planIds[i];
+    await db
+      .update(plans)
+      .set({ sortOrder: i })
+      .where(and(eq(plans.id, planId), eq(plans.userId, user.id)));
+  }
+
+  revalidatePath("/");
   return { success: true };
 }
 

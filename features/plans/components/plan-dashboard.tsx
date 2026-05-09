@@ -8,9 +8,9 @@ import { BulkImportDialog } from "./bulk-import-dialog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, FileSpreadsheet, Download, ChevronDown, ChevronRight, Loader2, ArrowRight } from "lucide-react";
+import { Plus, FileSpreadsheet, Download, ChevronDown, ChevronRight, Loader2, ArrowRight, ArrowLeft } from "lucide-react";
 import { getTasksByDateRange } from "@/app/actions/plans";
-import { postponeTasks } from "@/app/actions/tasks";
+import { postponeTasks, advanceTasks } from "@/app/actions/tasks";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -69,6 +69,9 @@ export function PlanDashboard({
   const [pastCollapsed, setPastCollapsed] = useState(true);
   const [postponeOpen, setPostponeOpen] = useState(false);
   const [postponing, setPostponing] = useState(false);
+  const [advanceOpen, setAdvanceOpen] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
+  const [addTaskDate, setAddTaskDate] = useState<string | null>(null);
 
   // Past expanded: loaded day groups
   const [pastLoading, setPastLoading] = useState(false);
@@ -233,6 +236,27 @@ export function PlanDashboard({
     }
   };
 
+  const handleAdvance = async () => {
+    setAdvancing(true);
+    try {
+      const result = await advanceTasks(planId);
+      if (result.success) {
+        const count = result.count ?? 0;
+        if (count > 0) {
+          toast.success(tTask("advanceSuccess", { count }));
+        } else {
+          toast.info(tTask("advanceNoTasks"));
+        }
+        onRefresh();
+      }
+    } catch {
+      toast.error(tCommon("delete"));
+    } finally {
+      setAdvancing(false);
+      setAdvanceOpen(false);
+    }
+  };
+
   const existingDates = [
     ...pastSummaries.map((s) => s.date),
     ...todayDates,
@@ -254,11 +278,18 @@ export function PlanDashboard({
           <FileSpreadsheet className="h-4 w-4 mr-1.5" />
           {tCommon("import")}
         </Button>
+        <Button variant="outline" size="sm" onClick={() => setAdvanceOpen(true)}>
+          <ArrowLeft className="h-4 w-4 mr-1.5" />
+          {tTask("advance")}
+        </Button>
         <Button variant="outline" size="sm" onClick={() => setPostponeOpen(true)}>
           <ArrowRight className="h-4 w-4 mr-1.5" />
           {tTask("postpone")}
         </Button>
-        <Button size="sm" onClick={() => setAddOpen(true)}>
+        <Button size="sm" onClick={() => {
+          setAddTaskDate(null);
+          setAddOpen(true);
+        }}>
           <Plus className="h-4 w-4 mr-1.5" />
           {tTask("addTask")}
         </Button>
@@ -307,6 +338,10 @@ export function PlanDashboard({
               defaultCollapsed={false}
               onRefresh={onRefresh}
               longtermCompletionsMap={longtermCompletionsMap}
+              onAddTask={(d) => {
+                setAddTaskDate(d);
+                setAddOpen(true);
+              }}
             />
           ))}
         </div>
@@ -323,6 +358,10 @@ export function PlanDashboard({
             defaultCollapsed={false}
             onRefresh={onRefresh}
             longtermCompletionsMap={longtermCompletionsMap}
+            onAddTask={(d) => {
+              setAddTaskDate(d);
+              setAddOpen(true);
+            }}
           />
         );
       })}
@@ -338,6 +377,10 @@ export function PlanDashboard({
             defaultCollapsed={false}
             onRefresh={onRefresh}
             longtermCompletionsMap={longtermCompletionsMap}
+            onAddTask={(d) => {
+              setAddTaskDate(d);
+              setAddOpen(true);
+            }}
           />
         );
       })}
@@ -351,6 +394,10 @@ export function PlanDashboard({
           defaultCollapsed={false}
           onRefresh={onRefresh}
           longtermCompletionsMap={longtermCompletionsMap}
+          onAddTask={(d) => {
+            setAddTaskDate(d);
+            setAddOpen(true);
+          }}
         />
       ))}
 
@@ -378,8 +425,12 @@ export function PlanDashboard({
         planId={planId}
         existingDates={existingDates}
         open={addOpen}
-        onOpenChange={setAddOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) setAddTaskDate(null);
+        }}
         onRefresh={onRefresh}
+        defaultDate={addTaskDate}
       />
       <BulkImportDialog
         planId={planId}
@@ -404,6 +455,28 @@ export function PlanDashboard({
               disabled={postponing}
             >
               {postponing && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+              {tCommon("confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Advance confirmation */}
+      <AlertDialog open={advanceOpen} onOpenChange={setAdvanceOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tTask("advanceConfirm")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tTask("advanceConfirmDesc")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleAdvance}
+              disabled={advancing}
+            >
+              {advancing && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
               {tCommon("confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>

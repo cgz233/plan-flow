@@ -47,6 +47,9 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
   const [dailyNote, setDailyNote] = useState(longtermDailyNote || "");
 
   const isLongterm = task.taskType === "longterm";
+  const targetDate = isLongterm ? longtermDate : task.planDate;
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const isFutureDate = targetDate ? targetDate > todayStr : false;
 
   const longtermBadgeText = (() => {
     if (!isLongterm) return "";
@@ -191,7 +194,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             </div>
           )}
 
-          {!showNoteInput && (
+          {!showNoteInput && !isFutureDate && (
             <Button
               variant={optimisticLongtermDone ? "outline" : "default"}
               size="sm"
@@ -286,7 +289,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           )}
 
           <div className="flex items-center gap-2 px-4 pb-4">
-            {!showNoteInput && (
+            {!showNoteInput && !isFutureDate && (
               <Button
                 variant={optimisticLongtermDone ? "outline" : "default"}
                 size="sm"
@@ -388,11 +391,15 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           )}
         </div>
 
-        <ProgressSelector
-          value={optimisticProgress}
-          onChange={handleProgressChange}
-          disabled={isLoading}
-        />
+        {!isFutureDate ? (
+          <ProgressSelector
+            value={optimisticProgress}
+            onChange={handleProgressChange}
+            disabled={isLoading}
+          />
+        ) : (
+          <div className="w-[140px] shrink-0"></div>
+        )}
 
         <div className="flex flex-col items-center gap-0.5 shrink-0">
           <Button
@@ -467,13 +474,15 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         </div>
 
         {/* Progress slider - full width */}
-        <div className="px-4 pb-3">
-          <ProgressSelector
-            value={optimisticProgress}
-            onChange={handleProgressChange}
-            disabled={isLoading}
-          />
-        </div>
+        {!isFutureDate && (
+          <div className="px-4 pb-3">
+            <ProgressSelector
+              value={optimisticProgress}
+              onChange={handleProgressChange}
+              disabled={isLoading}
+            />
+          </div>
+        )}
 
         {/* Action buttons */}
         <div className="flex items-center gap-2 px-4 pb-4">

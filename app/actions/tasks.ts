@@ -12,7 +12,7 @@ import {
 } from "@/features/plans/schemas";
 import { generateId } from "@/lib/utils";
 import { requireUser } from "@/lib/auth";
-import { eq, and, gte, lte, isNull, or, sql } from "drizzle-orm";
+import { eq, and, gte, gt, lte, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { addDays, format, subDays, parseISO, eachDayOfInterval } from "date-fns";
 
@@ -242,6 +242,36 @@ export async function bulkImportTasks(planId: string, tasks: Array<{ title: stri
   return { success: true, count: values.length };
 }
 
+export async function updateTaskOrder(taskIds: string[]) {
+  const user = await requireUser();
+
+  // It's more secure to verify that the tasks belong to the user.
+  // But a simple approach is to use the existing user context to constrain the update if we could join,
+  // but Drizzle's update doesn't support joins easily.
+  // Assuming taskIds are from the frontend and we trust them for order (or verify in a loop).
+  for (let i = 0; i < taskIds.length; i++) {
+    const taskId = taskIds[i];
+    
+    // Quick verification
+    const task = await db
+      .select()
+      .from(planTasks)
+      .innerJoin(plans, eq(planTasks.planId, plans.id))
+      .where(and(eq(planTasks.id, taskId), eq(plans.userId, user.id)))
+      .limit(1);
+      
+    if (task.length > 0) {
+      await db
+        .update(planTasks)
+        .set({ sortOrder: i, updatedAt: new Date() })
+        .where(eq(planTasks.id, taskId));
+    }
+  }
+
+  revalidatePath("/");
+  return { success: true };
+}
+
 export async function completeLongtermTask(taskId: string, date: string, dailyNote?: string) {
   const user = await requireUser();
 
@@ -359,6 +389,52 @@ export async function postponeTasks(planId: string) {
   // Shift each task forward by 1 day
   for (const task of tasks) {
     const newDate = format(addDays(parseISO(task.planDate), 1), "yyyy-MM-dd");
+    await db
+      .update(planTasks)
+      .set({ planDate: newDate, updatedAt: new Date() })
+      .where(eq(planTasks.id, task.id));
+  }
+
+  revalidatePath("/");
+  return { success: true, count: tasks.length };
+}
+
+export async function advanceTasks(planId: string) {
+  const user = await requireUser();
+
+  // Verify plan ownership
+  const plan = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.id, planId), eq(plans.userId, user.id)))
+    .limit(1);
+
+  if (plan.length === 0) {
+    return { success: false, error: "计划不存在" };
+  }
+
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+
+  // Find all incomplete daily tasks from tomorrow onwards
+  const tasks = await db
+    .select()
+    .from(planTasks)
+    .where(
+      and(
+        eq(planTasks.planId, planId),
+        eq(planTasks.taskType, "daily"),
+        eq(planTasks.isCompleted, false),
+        gt(planTasks.planDate, todayStr)
+      )
+    );
+
+  if (tasks.length === 0) {
+    return { success: true, count: 0 };
+  }
+
+  // Shift each task backward by 1 day
+  for (const task of tasks) {
+    const newDate = format(subDays(parseISO(task.planDate), 1), "yyyy-MM-dd");
     await db
       .update(planTasks)
       .set({ planDate: newDate, updatedAt: new Date() })

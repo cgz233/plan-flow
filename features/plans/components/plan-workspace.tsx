@@ -18,11 +18,27 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { deletePlan, getPlanSummary } from "@/app/actions/plans";
+import { deletePlan, getPlanSummary, updatePlanOrder } from "@/app/actions/plans";
 import { getStreak } from "@/app/actions/tasks";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Loader2, Flame } from "lucide-react";
 import type { PlanTask } from "@/db/schema";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  horizontalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { SortablePlanTab } from "./sortable-plan-tab";
 
 interface PlanSummaryTab {
   id: string;
@@ -71,6 +87,54 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
   const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [localPlans, setLocalPlans] = useState<PlanSummaryTab[]>(plans);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  // Sync localPlans if props.plans change
+  useEffect(() => {
+    setLocalPlans(plans);
+  }, [plans]);
+
+  const [prevInitialPlan, setPrevInitialPlan] = useState(initialPlan);
+
+  if (initialPlan !== prevInitialPlan) {
+    setPrevInitialPlan(initialPlan);
+    if (initialPlan && initialPlan.id === activePlanId) {
+      setActivePlan(initialPlan);
+    }
+  }
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        delay: 200,
+        tolerance: 5,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (over && active.id !== over.id) {
+      const oldIndex = localPlans.findIndex((i) => i.id === active.id);
+      const newIndex = localPlans.findIndex((i) => i.id === over.id);
+      const newItems = arrayMove(localPlans, oldIndex, newIndex);
+      
+      setLocalPlans(newItems);
+      
+      // Save to backend
+      updatePlanOrder(newItems.map(i => i.id)).catch(() => {
+         toast.error(tCommon("delete")); // or generic error
+      });
+    }
+  };
 
   // Fetch streak on mount and when active plan changes
   const fetchStreak = useCallback(async (planId: string) => {
@@ -160,29 +224,53 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
         {/* Plan tabs */}
         <div className="w-full overflow-x-auto pb-1" style={{ WebkitOverflowScrolling: "touch" }}>
           <div className="flex items-center gap-2.5">
-          {plans.map((plan) => (
-            <button
-              key={plan.id}
-              onClick={() => switchPlan(plan.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors shrink-0 ${
-                plan.id === activePlanId
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
-              }`}
-            >
-              <span>{plan.title}</span>
-              <Badge
-                variant={plan.id === activePlanId ? "outline" : "secondary"}
-                className={`text-xs ${
-                  plan.id === activePlanId
-                    ? "border-primary-foreground/30 text-primary-foreground"
-                    : ""
-                }`}
+            {isMounted ? (
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
               >
-                {plan.completionRate}%
-              </Badge>
-            </button>
-          ))}
+                <SortableContext
+                  items={localPlans.map(p => p.id)}
+                  strategy={horizontalListSortingStrategy}
+                >
+                  {localPlans.map((plan) => (
+                    <SortablePlanTab
+                      key={plan.id}
+                      id={plan.id}
+                      title={plan.title}
+                      completionRate={plan.completionRate}
+                      isActive={plan.id === activePlanId}
+                      onClick={() => switchPlan(plan.id)}
+                    />
+                  ))}
+                </SortableContext>
+              </DndContext>
+            ) : (
+              localPlans.map((plan) => (
+                <button
+                  key={plan.id}
+                  onClick={() => switchPlan(plan.id)}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors shrink-0 ${
+                    plan.id === activePlanId
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
+                  }`}
+                >
+                  <span>{plan.title}</span>
+                  <Badge
+                    variant={plan.id === activePlanId ? "outline" : "secondary"}
+                    className={`text-xs ${
+                      plan.id === activePlanId
+                        ? "border-primary-foreground/30 text-primary-foreground"
+                        : ""
+                    }`}
+                  >
+                    {plan.completionRate}%
+                  </Badge>
+                </button>
+              ))
+            )}
           <Link
             href="/plans/new"
             className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-accent transition-colors whitespace-nowrap shrink-0"
