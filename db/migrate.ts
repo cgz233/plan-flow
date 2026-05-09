@@ -63,6 +63,23 @@ async function migrate() {
   `);
   console.log("✓ Created index on longterm_completions");
 
+  // 4. Create indexes for performance optimization
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS plan_tasks_plan_id_idx ON plan_tasks (plan_id);
+    CREATE INDEX IF NOT EXISTS plan_tasks_plan_date_idx ON plan_tasks (plan_date);
+  `);
+  console.log("✓ Created indexes on plan_tasks");
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS plans_user_id_idx ON plans (user_id);
+  `);
+  console.log("✓ Created index on plans");
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS longterm_completions_task_id_idx ON longterm_completions (task_id);
+  `);
+  console.log("✓ Created index on longterm_completions (task_id)");
+
   console.log("\nMigration complete! Existing data is preserved.");
   await pool.end();
 }

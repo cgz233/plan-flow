@@ -394,10 +394,14 @@ export async function getStreak(planId: string) {
 
   // Group daily tasks by date
   const tasksByDate = new Map<string, typeof dailyTasks>();
+  let oldestDateStr = format(new Date(), "yyyy-MM-dd");
   for (const task of dailyTasks) {
     const existing = tasksByDate.get(task.planDate) || [];
     existing.push(task);
     tasksByDate.set(task.planDate, existing);
+    if (task.planDate < oldestDateStr) {
+      oldestDateStr = task.planDate;
+    }
   }
 
   // Calculate streak: start from today, go backwards
@@ -413,6 +417,12 @@ export async function getStreak(planId: string) {
   // eslint-disable-next-line no-constant-condition
   while (true) {
     const dateStr = format(currentDate, "yyyy-MM-dd");
+    
+    // Prevent infinite loop if streak > 0 and no more tasks exist in the past
+    if (dateStr < oldestDateStr) {
+      break;
+    }
+
     const dayTasks = tasksByDate.get(dateStr);
 
     // No daily tasks on this date — skip without breaking streak

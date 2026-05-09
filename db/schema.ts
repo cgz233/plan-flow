@@ -1,4 +1,4 @@
-import { pgTable, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, boolean, timestamp, index } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -22,7 +22,9 @@ export const plans = pgTable("plans", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => ({
+  userIdIdx: index("plans_user_id_idx").on(table.userId),
+}));
 
 export const planTasks = pgTable("plan_tasks", {
   id: text("id").primaryKey(),
@@ -43,7 +45,10 @@ export const planTasks = pgTable("plan_tasks", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => ({
+  planIdIdx: index("plan_tasks_plan_id_idx").on(table.planId),
+  planDateIdx: index("plan_tasks_plan_date_idx").on(table.planDate),
+}));
 
 export const longtermCompletions = pgTable("longterm_completions", {
   id: text("id").primaryKey(),
@@ -53,7 +58,9 @@ export const longtermCompletions = pgTable("longterm_completions", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => ({
+  taskIdIdx: index("longterm_completions_task_id_idx").on(table.taskId),
+}));
 
 export const verificationCodes = pgTable("verification_codes", {
   id: text("id").primaryKey(),
