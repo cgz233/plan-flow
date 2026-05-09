@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { PlanDayGroup } from "./plan-day-group";
 import { AddTaskDialog } from "./add-task-dialog";
 import { BulkImportDialog } from "./bulk-import-dialog";
@@ -17,27 +18,69 @@ interface PlanDashboardProps {
   planTitle: string;
   planDescription: string | null;
   tasks: PlanTask[];
+  longtermCompletionsToday?: Record<string, { dailyNote: string | null }>;
   onRefresh: () => Promise<void>;
 }
 
-export function PlanDashboard({ planId, planTitle, tasks, onRefresh }: PlanDashboardProps) {
+export function PlanDashboard({ planId, planTitle, tasks, longtermCompletionsToday = {}, onRefresh }: PlanDashboardProps) {
+  const t = useTranslations("plan");
+  const tCommon = useTranslations("common");
+  const tTask = useTranslations("task");
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [pastCollapsed, setPastCollapsed] = useState(true);
 
   const todayStr = format(new Date(), "yyyy-MM-dd");
 
-  // Group tasks by date
+  // Separate daily and longterm tasks
+  const dailyTasks = tasks.filter((t) => t.taskType !== "longterm");
+  const longtermTasks = tasks.filter((t) => t.taskType === "longterm");
+
+  // Group daily tasks by date
   const tasksByDate = new Map<string, PlanTask[]>();
-  for (const task of tasks) {
+  for (const task of dailyTasks) {
     const existing = tasksByDate.get(task.planDate) || [];
     existing.push(task);
     tasksByDate.set(task.planDate, existing);
   }
 
+  // For longterm tasks, add them to every date in their range
+  for (const lt of longtermTasks) {
+    const start = lt.startDate || lt.planDate;
+    const end = lt.endDate || todayStr;
+    const effectiveEnd = end > todayStr && !lt.endDate ? todayStr : end;
+
+    if (start <= effectiveEnd) {
+      try {
+        const startDate = new Date(start + "T00:00:00");
+        const endDate = new Date(effectiveEnd + "T00:00:00");
+        const current = new Date(startDate);
+        while (current <= endDate) {
+          const dateStr = format(current, "yyyy-MM-dd");
+          const existing = tasksByDate.get(dateStr) || [];
+          if (!existing.find((t) => t.id === lt.id)) {
+            existing.push(lt);
+            tasksByDate.set(dateStr, existing);
+          }
+          current.setDate(current.getDate() + 1);
+        }
+      } catch {
+        const existing = tasksByDate.get(lt.planDate) || [];
+        if (!existing.find((t) => t.id === lt.id)) {
+          existing.push(lt);
+          tasksByDate.set(lt.planDate, existing);
+        }
+      }
+    }
+  }
+
   // Sort tasks within each date
   for (const [, dateTasks] of tasksByDate) {
-    dateTasks.sort((a, b) => a.sortOrder - b.sortOrder);
+    dateTasks.sort((a, b) => {
+      if (a.taskType === "longterm" && b.taskType !== "longterm") return 1;
+      if (a.taskType !== "longterm" && b.taskType === "longterm") return -1;
+      return a.sortOrder - b.sortOrder;
+    });
   }
 
   // Categorize dates
@@ -62,8 +105,8 @@ export function PlanDashboard({ planId, planTitle, tasks, onRefresh }: PlanDashb
   const allDates = [...pastDates, ...todayDates, ...futureDates];
   const existingDates = allDates.length > 0 ? allDates : [];
 
-  // Past tasks stats
-  const pastTasks = pastDates.flatMap((d) => tasksByDate.get(d) || []);
+  // Past tasks stats (only daily tasks)
+  const pastTasks = pastDates.flatMap((d) => (tasksByDate.get(d) || []).filter((t) => t.taskType !== "longterm"));
   const pastCompleted = pastTasks.filter((t) => t.isCompleted).length;
 
   const handleExport = () => {
@@ -95,15 +138,15 @@ export function PlanDashboard({ planId, planTitle, tasks, onRefresh }: PlanDashb
       <div className="flex justify-end gap-2 flex-wrap">
         <Button variant="outline" size="sm" onClick={handleExport} disabled={tasks.length === 0}>
           <Download className="h-4 w-4 mr-1.5" />
-          导出
+          {tCommon("export")}
         </Button>
         <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
           <FileSpreadsheet className="h-4 w-4 mr-1.5" />
-          批量导入
+          {tCommon("import")}
         </Button>
         <Button size="sm" onClick={() => setAddOpen(true)}>
           <Plus className="h-4 w-4 mr-1.5" />
-          添加任务
+          {tTask("addTask")}
         </Button>
       </div>
 
@@ -120,13 +163,13 @@ export function PlanDashboard({ planId, planTitle, tasks, onRefresh }: PlanDashb
               ) : (
                 <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
               )}
-              <span className="text-sm font-medium">过去的学习任务</span>
+              <span className="text-sm font-medium">{t("pastTasks")}</span>
               <Badge variant="secondary" className="text-xs ml-1">
-                {pastDates.length} 天
+                {t("pastDays", { count: pastDates.length })}
               </Badge>
             </div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>{pastCompleted}/{pastTasks.length} 已完成</span>
+              <span>{t("tasksCompleted", { completed: pastCompleted, total: pastTasks.length })}</span>
             </div>
           </div>
         </Card>
@@ -138,7 +181,7 @@ export function PlanDashboard({ planId, planTitle, tasks, onRefresh }: PlanDashb
           {pastDates.map((date) => {
             const dateTasks = tasksByDate.get(date) || [];
             return (
-              <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} />
+              <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} longtermCompletionsToday={longtermCompletionsToday} />
             );
           })}
         </div>
@@ -149,7 +192,7 @@ export function PlanDashboard({ planId, planTitle, tasks, onRefresh }: PlanDashb
         {[...todayDates, ...futureDates].map((date) => {
           const dateTasks = tasksByDate.get(date) || [];
           return (
-            <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} />
+            <PlanDayGroup key={date} date={date} tasks={dateTasks} defaultCollapsed={false} onRefresh={onRefresh} longtermCompletionsToday={longtermCompletionsToday} />
           );
         })}
       </div>
@@ -157,7 +200,7 @@ export function PlanDashboard({ planId, planTitle, tasks, onRefresh }: PlanDashb
       {/* Empty state */}
       {tasks.length === 0 && (
         <div className="text-center py-16">
-          <p className="text-muted-foreground mb-4">暂无任务，点击上方按钮添加第一个任务</p>
+          <p className="text-muted-foreground mb-4">{t("noTasks")}</p>
         </div>
       )}
 

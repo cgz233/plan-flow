@@ -3,15 +3,21 @@ import { getCurrentUser } from "@/lib/auth";
 import { PlanWorkspace } from "@/features/plans/components/plan-workspace";
 import { Button } from "@/components/ui/button";
 import { ListTodo, Plus } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { Suspense } from "react";
+import { getTranslations } from "next-intl/server";
 
 export default async function HomePage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>;
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const user = await getCurrentUser();
+  const t = await getTranslations("landing");
+  const tPlan = await getTranslations("plan");
+  const tCommon = await getTranslations("common");
 
   if (!user) {
     return (
@@ -23,24 +29,24 @@ export default async function HomePage({
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
             </span>
-            轻量高效的学习计划工具
+            {t("tagline")}
           </span>
           <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6 leading-[1.1]">
-            规划你的
+            {t("heroTitle")}
             <br />
             <span className="bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
-              学习之路
+              {t("heroHighlight")}
             </span>
           </h1>
           <p className="text-lg sm:text-xl text-muted-foreground max-w-xl mb-10 leading-relaxed">
-            按日期制定学习计划、追踪完成进度、灵活调整任务安排
+            {t("heroDesc")}
           </p>
           <div className="flex flex-col sm:flex-row gap-3">
             <Button size="lg" className="rounded-full px-8 text-base h-12 shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-all duration-300 hover:scale-105" asChild>
-              <Link href="/register">免费注册</Link>
+              <Link href="/register">{t("freeRegister")}</Link>
             </Button>
             <Button size="lg" variant="outline" className="rounded-full px-8 text-base h-12 transition-all duration-300 hover:scale-105" asChild>
-              <Link href="/login">登录</Link>
+              <Link href="/login">{t("login")}</Link>
             </Button>
           </div>
         </section>
@@ -48,43 +54,19 @@ export default async function HomePage({
         {/* Divider */}
         <div className="w-full border-t" />
 
-        {/* Features - numbered list style */}
+        {/* Features */}
         <section className="max-w-3xl mx-auto py-20 sm:py-28 px-4">
           <h2 className="text-sm font-medium text-muted-foreground tracking-widest uppercase mb-14 text-center">
-            核心功能
+            {t("features")}
           </h2>
           <div className="space-y-0 divide-y">
             {[
-              {
-                num: "01",
-                title: "按日规划",
-                desc: "将学习目标拆解为每日任务，清晰掌控每一天的进度。支持一次性录入多天计划。",
-              },
-              {
-                num: "02",
-                title: "进度追踪",
-                desc: "支持 0% / 25% / 50% / 75% / 100% 五档进度，随时标记完成状态。",
-              },
-              {
-                num: "03",
-                title: "灵活调整",
-                desc: "任务可前后移动日期，批量导入 Excel，计划随时适配实际执行情况。",
-              },
-              {
-                num: "04",
-                title: "完成统计",
-                desc: "自动计算每日和整体完成率，已完成任务自动折叠归档。",
-              },
-              {
-                num: "05",
-                title: "多计划管理",
-                desc: "同时管理多个学习计划，标签切换，各计划独立统计。",
-              },
-              {
-                num: "06",
-                title: "数据导出",
-                desc: "一键导出全部任务为 Excel 文件，方便备份和复盘。",
-              },
+              { num: "01", title: t("feature01Title"), desc: t("feature01Desc") },
+              { num: "02", title: t("feature02Title"), desc: t("feature02Desc") },
+              { num: "03", title: t("feature03Title"), desc: t("feature03Desc") },
+              { num: "04", title: t("feature04Title"), desc: t("feature04Desc") },
+              { num: "05", title: t("feature05Title"), desc: t("feature05Desc") },
+              { num: "06", title: t("feature06Title"), desc: t("feature06Desc") },
             ].map((f) => (
               <div
                 key={f.num}
@@ -112,13 +94,13 @@ export default async function HomePage({
         {/* How it works */}
         <section className="max-w-3xl mx-auto py-20 sm:py-28 px-4 text-center">
           <h2 className="text-sm font-medium text-muted-foreground tracking-widest uppercase mb-14">
-            三步开始
+            {t("steps")}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-12 sm:gap-8">
             {[
-              { num: "01", title: "注册账号", desc: "邮箱注册，验证码验证后即可使用" },
-              { num: "02", title: "创建计划", desc: "输入计划名称，批量添加每日任务" },
-              { num: "03", title: "追踪执行", desc: "每天更新进度，灵活调整任务安排" },
+              { num: "01", title: t("step01Title"), desc: t("step01Desc") },
+              { num: "02", title: t("step02Title"), desc: t("step02Desc") },
+              { num: "03", title: t("step03Title"), desc: t("step03Desc") },
             ].map((s) => (
               <div key={s.num} className="flex flex-col items-center">
                 <span className="text-4xl font-bold text-muted-foreground/15 mb-3">
@@ -137,13 +119,13 @@ export default async function HomePage({
         {/* CTA */}
         <section className="flex flex-col items-center text-center py-20 sm:py-28">
           <h2 className="text-3xl sm:text-4xl font-bold mb-4 tracking-tight">
-            准备好开始了吗？
+            {t("cta")}
           </h2>
           <p className="text-muted-foreground mb-8 max-w-md">
-            免费注册，立即创建你的第一个学习计划
+            {t("ctaDesc")}
           </p>
           <Button size="lg" className="rounded-full px-10 text-base h-12 shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-all duration-300 hover:scale-105" asChild>
-            <Link href="/register">立即开始</Link>
+            <Link href="/register">{t("startNow")}</Link>
           </Button>
         </section>
       </div>
@@ -158,22 +140,22 @@ export default async function HomePage({
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted mb-6">
           <ListTodo className="h-8 w-8 text-muted-foreground" />
         </div>
-        <h1 className="text-2xl font-bold mb-2">欢迎使用 PlanFlow</h1>
+        <h1 className="text-2xl font-bold mb-2">{tPlan("createPlan")}</h1>
         <p className="text-muted-foreground mb-8 max-w-sm text-center">
-          创建你的第一个学习计划，开始按日期规划学习任务
+          {tPlan("createPlanDesc")}
         </p>
         <Button size="lg" asChild>
           <Link href="/plans/new">
             <Plus className="h-4 w-4 mr-1.5" />
-            创建学习计划
+            {tPlan("createPlan")}
           </Link>
         </Button>
       </div>
     );
   }
 
-  const params = await searchParams;
-  const planIdParam = typeof params.planId === "string" ? params.planId : null;
+  const sp = await searchParams;
+  const planIdParam = typeof sp.planId === "string" ? sp.planId : null;
 
   // Validate planId exists in user's plans
   const targetPlan = planIdParam

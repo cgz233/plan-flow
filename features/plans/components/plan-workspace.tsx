@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, useCallback, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
+import { useRouter, Link } from "@/i18n/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { PlanDashboard } from "./plan-dashboard";
 import { PlanEditDialog } from "./plan-edit-dialog";
 import { Button } from "@/components/ui/button";
@@ -19,9 +21,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { deletePlan } from "@/app/actions/plans";
 import { getPlanById } from "@/app/actions/plans";
+import { getStreak } from "@/app/actions/tasks";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2 } from "lucide-react";
-import Link from "next/link";
+import { Plus, Pencil, Trash2, Loader2, Flame } from "lucide-react";
 import type { PlanTask } from "@/db/schema";
 
 interface PlanSummary {
@@ -38,6 +40,7 @@ interface PlanDetail {
   title: string;
   description: string | null;
   tasks: PlanTask[];
+  longtermCompletionsToday: Record<string, { dailyNote: string | null }>;
 }
 
 interface PlanWorkspaceProps {
@@ -48,6 +51,10 @@ interface PlanWorkspaceProps {
 export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const locale = useLocale();
+  const t = useTranslations("plan");
+  const tCommon = useTranslations("common");
+  const tTask = useTranslations("task");
 
   const [activePlanId, setActivePlanId] = useState<string | null>(
     initialPlan?.id || (plans.length > 0 ? plans[0].id : null)
@@ -57,6 +64,22 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [streak, setStreak] = useState(0);
+
+  // Fetch streak on mount and when active plan changes
+  const fetchStreak = useCallback(async (planId: string) => {
+    try {
+      const result = await getStreak(planId);
+      setStreak(result.streak);
+    } catch {
+      setStreak(0);
+    }
+  }, []);
+
+  // Fetch initial streak
+  useEffect(() => {
+    if (activePlanId) fetchStreak(activePlanId);
+  }, [activePlanId, fetchStreak]);
 
   const switchPlan = useCallback(async (planId: string) => {
     if (planId === activePlanId) return;
@@ -67,13 +90,14 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
         setActivePlan(detail);
         setActivePlanId(planId);
         router.replace(`/?planId=${planId}`, { scroll: false });
+        fetchStreak(planId);
       }
     } catch {
-      toast.error("加载计划失败");
+      toast.error(t("loadFailed"));
     } finally {
       setIsLoading(false);
     }
-  }, [activePlanId, router]);
+  }, [activePlanId, router, fetchStreak, t]);
 
   const refreshPlan = useCallback(async () => {
     if (!activePlanId) return;
@@ -81,18 +105,19 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
       const detail = await getPlanById(activePlanId);
       if (detail) {
         setActivePlan(detail);
+        fetchStreak(activePlanId);
       }
     } catch {
       // silent
     }
-  }, [activePlanId]);
+  }, [activePlanId, fetchStreak]);
 
   const handleDeletePlan = async () => {
     if (!activePlanId) return;
     setIsDeleting(true);
     try {
       await deletePlan(activePlanId);
-      toast.success("计划已删除");
+      toast.success(t("planDeleted"));
       // Switch to next plan or clear
       const remaining = plans.filter((p) => p.id !== activePlanId);
       if (remaining.length > 0) {
@@ -108,7 +133,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
       }
       router.refresh();
     } catch {
-      toast.error("删除失败");
+      toast.error(tCommon("delete"));
       setIsDeleting(false);
     }
   };
@@ -149,15 +174,21 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
             className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-accent transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4" />
-            新建
+            {tCommon("new")}
           </Link>
         </div>
 
         {/* Active plan actions + progress */}
         {activePlanSummary && activePlanId && (
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-3 flex-1 min-w-0 basis-full sm:basis-auto">
-              <Progress value={activePlanSummary.completionRate} className="h-2.5 flex-1" />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
+              {streak > 0 && (
+                <div className="hidden sm:flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200">
+                  <Flame className="h-4 w-4 text-orange-500" />
+                  <span className="text-sm font-semibold text-orange-700">{tTask("streak", { count: streak })}</span>
+                </div>
+              )}
+              <Progress value={activePlanSummary.completionRate} className="h-2 flex-1" />
               <span className="text-xs text-muted-foreground shrink-0">
                 {activePlanSummary.completedTasks}/{activePlanSummary.totalTasks}
               </span>
@@ -166,24 +197,24 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
               variant="outline"
               size="sm"
               onClick={() => setEditOpen(true)}
-              className="h-9"
+              className="h-8 w-8 p-0 sm:h-9 sm:w-auto sm:px-3"
             >
-              <Pencil className="h-4 w-4 sm:mr-1.5" />
-              <span className="hidden sm:inline">编辑</span>
+              <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">{tCommon("edit")}</span>
             </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={() => setDeleteAlertOpen(true)}
               disabled={isDeleting}
-              className="h-9 text-destructive hover:text-destructive"
+              className="h-8 w-8 p-0 sm:h-9 sm:w-auto sm:px-3 text-destructive hover:text-destructive"
             >
               {isDeleting ? (
-                <Loader2 className="h-4 w-4 animate-spin sm:mr-1.5" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin sm:h-4 sm:w-4 sm:mr-1.5" />
               ) : (
-                <Trash2 className="h-4 w-4 sm:mr-1.5" />
+                <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 sm:mr-1.5" />
               )}
-              <span className="hidden sm:inline">删除</span>
+              <span className="hidden sm:inline">{tCommon("delete")}</span>
             </Button>
           </div>
         )}
@@ -202,17 +233,18 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
           planTitle={activePlan.title}
           planDescription={activePlan.description}
           tasks={activePlan.tasks}
+          longtermCompletionsToday={activePlan.longtermCompletionsToday}
           onRefresh={refreshPlan}
         />
       )}
 
       {!isLoading && !activePlan && (
         <div className="text-center py-12">
-          <p className="text-muted-foreground mb-4">暂无计划</p>
+          <p className="text-muted-foreground mb-4">{t("noPlan")}</p>
           <Button asChild>
             <Link href="/plans/new">
               <Plus className="h-4 w-4 mr-2" />
-              创建学习计划
+              {t("createPlan")}
             </Link>
           </Button>
         </div>
@@ -233,18 +265,18 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
       <AlertDialog open={deleteAlertOpen} onOpenChange={setDeleteAlertOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>确定要删除这个计划吗？</AlertDialogTitle>
+            <AlertDialogTitle>{t("deleteConfirm")}</AlertDialogTitle>
             <AlertDialogDescription>
-              删除后无法恢复，该计划下的所有任务也会被一并删除。
+              {t("deleteConfirmDesc")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeletePlan}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              删除
+              {tCommon("delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

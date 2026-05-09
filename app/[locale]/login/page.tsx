@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,10 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { login } from "@/app/actions/auth";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 
 export default function LoginPage() {
   const router = useRouter();
+  const t = useTranslations("auth");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -23,14 +25,14 @@ export default function LoginPage() {
     try {
       const result = await login(formData);
       if (result.success) {
-        toast.success("登录成功");
+        toast.success(t("loginSuccess"));
         router.push("/");
         router.refresh();
       } else {
         toast.error(result.error);
       }
     } catch {
-      toast.error("登录失败，请重试");
+      toast.error(t("loginFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -40,13 +42,13 @@ export default function LoginPage() {
     <div className="flex items-center justify-center min-h-[60vh] px-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <CardTitle className="text-xl sm:text-2xl">登录 PlanFlow</CardTitle>
-          <CardDescription>使用邮箱和密码登录</CardDescription>
+          <CardTitle className="text-xl sm:text-2xl">{t("loginTitle")}</CardTitle>
+          <CardDescription>{t("loginDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="email">邮箱</Label>
+              <Label htmlFor="email">{t("email")}</Label>
               <Input
                 id="email"
                 name="email"
@@ -56,24 +58,24 @@ export default function LoginPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">密码</Label>
+              <Label htmlFor="password">{t("password")}</Label>
               <Input
                 id="password"
                 name="password"
                 type="password"
-                placeholder="输入密码"
+                placeholder={t("passwordPlaceholder")}
                 required
               />
             </div>
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              登录
+              {t("loginBtn")}
             </Button>
           </form>
           <p className="text-center text-sm text-muted-foreground mt-4">
-            还没有账号？{" "}
+            {t("noAccount")}{" "}
             <Link href="/register" className="text-primary hover:underline">
-              注册
+              {t("registerLink")}
             </Link>
           </p>
         </CardContent>

@@ -155,3 +155,46 @@ export async function logout() {
   await destroySession();
   return { success: true };
 }
+
+const updateProfileSchema = z.object({
+  name: z.string().min(1, "请输入昵称").max(50),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "请输入当前密码"),
+  newPassword: z.string().min(6, "新密码至少6位"),
+});
+
+export async function updateProfile(formData: FormData) {
+  const { getCurrentUser } = await import("@/lib/auth");
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "未登录" };
+
+  const rawData = { name: formData.get("name") as string };
+  const validated = updateProfileSchema.parse(rawData);
+
+  await db.update(users).set({ name: validated.name }).where(eq(users.id, user.id));
+  return { success: true };
+}
+
+export async function changePassword(formData: FormData) {
+  const { getCurrentUser } = await import("@/lib/auth");
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "未登录" };
+
+  const rawData = {
+    currentPassword: formData.get("currentPassword") as string,
+    newPassword: formData.get("newPassword") as string,
+  };
+  const validated = changePasswordSchema.parse(rawData);
+
+  const [dbUser] = await db.select().from(users).where(eq(users.id, user.id)).limit(1);
+  if (!dbUser) return { success: false, error: "用户不存在" };
+
+  const isValid = await bcrypt.compare(validated.currentPassword, dbUser.passwordHash);
+  if (!isValid) return { success: false, error: "当前密码错误" };
+
+  const passwordHash = await bcrypt.hash(validated.newPassword, 10);
+  await db.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+  return { success: true };
+}

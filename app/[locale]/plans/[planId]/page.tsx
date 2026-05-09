@@ -3,7 +3,7 @@ import { PlanWorkspace } from "@/features/plans/components/plan-workspace";
 import { notFound } from "next/navigation";
 
 interface PlanDetailPageProps {
-  params: Promise<{ planId: string }>;
+  params: Promise<{ planId: string; locale: string }>;
 }
 
 export default async function PlanDetailPage({ params }: PlanDetailPageProps) {

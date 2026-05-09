@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useRef } from "react";
+import { useTranslations, useLocale } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,8 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { createPlanWithTasks } from "@/app/actions/plans";
 import { toast } from "sonner";
-import { Plus, Trash2, Loader2 } from "lucide-react";
+import { Plus, Trash2, Loader2, Upload } from "lucide-react";
+import { parseExcelFile } from "../lib/excel-parser";
 import { format, addDays, parseISO } from "date-fns";
+import { useRouter } from "@/i18n/navigation";
 
 interface TaskEntry {
   title: string;
@@ -21,6 +23,10 @@ interface TaskEntry {
 
 export function PlanForm() {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations("plan");
+  const tTask = useTranslations("task");
+  const tCommon = useTranslations("common");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -28,6 +34,49 @@ export function PlanForm() {
   const [tasks, setTasks] = useState<TaskEntry[]>([
     { title: "", note: "", planDate: format(new Date(), "yyyy-MM-dd"), sortOrder: 0 },
   ]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const tImport = useTranslations("import");
+
+  const handleImportExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.name.match(/\.(xlsx|xls|csv)$/i)) {
+      toast.error(tCommon("loading"));
+      return;
+    }
+
+    try {
+      const { tasks: parsedTasks, errors } = await parseExcelFile(file);
+      if (errors.length > 0) {
+        toast.error(tImport("invalidDates", { count: errors.length, detail: errors[0] }));
+        return;
+      }
+      if (parsedTasks.length === 0) {
+        toast.error(tImport("noValidTasks"));
+        return;
+      }
+
+      const importedTasks: TaskEntry[] = parsedTasks.map((t) => ({
+        title: t.title,
+        note: t.note,
+        planDate: t.planDate,
+        sortOrder: t.sortOrder,
+      }));
+
+      setTasks(importedTasks);
+
+      const earliestDate = importedTasks.reduce((min, t) =>
+        t.planDate < min ? t.planDate : min, importedTasks[0].planDate);
+      setStartDate(earliestDate);
+
+      toast.success(tImport("importToFormSuccess", { count: importedTasks.length }));
+    } catch {
+      toast.error(tImport("parseFailed"));
+    }
+
+    e.target.value = "";
+  };
 
   const addTask = () => {
     const lastTask = tasks[tasks.length - 1];
@@ -67,13 +116,13 @@ export function PlanForm() {
     e.preventDefault();
 
     if (!title.trim()) {
-      toast.error("请输入计划名称");
+      toast.error(t("planName"));
       return;
     }
 
     const validTasks = tasks.filter((t) => t.title.trim());
     if (validTasks.length === 0) {
-      toast.error("请至少添加一个任务");
+      toast.error(t("noTasks"));
       return;
     }
 
@@ -87,11 +136,11 @@ export function PlanForm() {
 
       const result = await createPlanWithTasks(formData);
       if (result.success) {
-        toast.success("计划创建成功");
+        toast.success(t("planUpdated"));
         router.push(`/plans/${result.planId}`);
       }
     } catch {
-      toast.error("创建失败，请重试");
+      toast.error(tCommon("loading"));
     } finally {
       setIsSubmitting(false);
     }
@@ -111,31 +160,31 @@ export function PlanForm() {
       {/* Plan Info */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base sm:text-lg">计划信息</CardTitle>
+          <CardTitle className="text-base sm:text-lg">{t("planName")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="title">计划名称 *</Label>
+            <Label htmlFor="title">{t("planName")} *</Label>
             <Input
               id="title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="例如：机器学习学习计划"
+              placeholder={t("planName")}
               required
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="description">计划描述</Label>
+            <Label htmlFor="description">{t("planDescription")}</Label>
             <Textarea
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="简要描述学习目标和内容"
+              placeholder={t("planDescription")}
               rows={3}
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="startDate">开始日期 *</Label>
+            <Label htmlFor="startDate">{t("startDate")} *</Label>
             <Input
               id="startDate"
               type="date"
@@ -151,15 +200,26 @@ export function PlanForm() {
       <Card>
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <CardTitle className="text-base sm:text-lg">学习任务</CardTitle>
+            <CardTitle className="text-base sm:text-lg">{tTask("addTask")}</CardTitle>
             <div className="flex gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={handleImportExcel}
+              />
+              <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} className="h-8">
+                <Upload className="h-3.5 w-3.5 mr-1" />
+                {tCommon("import")}
+              </Button>
               <Button type="button" variant="outline" size="sm" onClick={addDay} className="h-8">
                 <Plus className="h-3.5 w-3.5 mr-1" />
-                添加一天
+                {tCommon("add")}
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={addTask} className="h-8">
                 <Plus className="h-3.5 w-3.5 mr-1" />
-                添加任务
+                {tTask("addTask")}
               </Button>
             </div>
           </div>
@@ -180,13 +240,13 @@ export function PlanForm() {
                         <Input
                           value={task.title}
                           onChange={(e) => updateTask(globalIndex, "title", e.target.value)}
-                          placeholder="任务标题"
+                          placeholder={tTask("taskTitle")}
                           className="h-9"
                         />
                         <Input
                           value={task.note}
                           onChange={(e) => updateTask(globalIndex, "note", e.target.value)}
-                          placeholder="备注（可选）"
+                          placeholder={tTask("noteOptional")}
                           className="h-9"
                         />
                       </div>
@@ -220,11 +280,11 @@ export function PlanForm() {
       {/* Submit */}
       <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3">
         <Button type="button" variant="outline" onClick={() => router.back()} className="w-full sm:w-auto">
-          取消
+          {tCommon("cancel")}
         </Button>
         <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
           {isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-          创建计划
+          {t("newPlan")}
         </Button>
       </div>
     </form>

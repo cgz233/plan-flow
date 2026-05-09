@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,10 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { register, sendCode } from "@/app/actions/auth";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const t = useTranslations("auth");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSendingCode, setIsSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -33,7 +35,7 @@ export default function RegisterPage() {
 
   const handleSendCode = async () => {
     if (!email.trim()) {
-      toast.error("请先输入邮箱");
+      toast.error(t("pleaseInputEmail"));
       return;
     }
 
@@ -43,13 +45,13 @@ export default function RegisterPage() {
       formData.append("email", email);
       const result = await sendCode(formData);
       if (result.success) {
-        toast.success("验证码已发送到邮箱");
+        toast.success(t("codeSent"));
         startCountdown();
       } else {
-        toast.error(result.error || "发送失败");
+        toast.error(result.error || t("codeSendFailed"));
       }
     } catch {
-      toast.error("发送失败，请稍后重试");
+      toast.error(t("codeSendFailed"));
     } finally {
       setIsSendingCode(false);
     }
@@ -64,7 +66,7 @@ export default function RegisterPage() {
     const confirmPassword = formData.get("confirmPassword") as string;
 
     if (password !== confirmPassword) {
-      toast.error("两次输入的密码不一致");
+      toast.error(t("passwordMismatch"));
       setIsSubmitting(false);
       return;
     }
@@ -72,14 +74,14 @@ export default function RegisterPage() {
     try {
       const result = await register(formData);
       if (result.success) {
-        toast.success("注册成功");
+        toast.success(t("registerSuccess"));
         router.push("/");
         router.refresh();
       } else {
         toast.error(result.error);
       }
     } catch {
-      toast.error("注册失败，请重试");
+      toast.error(t("registerFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -89,22 +91,22 @@ export default function RegisterPage() {
     <div className="flex items-center justify-center min-h-[60vh] px-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <CardTitle className="text-xl sm:text-2xl">注册 PlanFlow</CardTitle>
-          <CardDescription>创建账号开始管理你的学习计划</CardDescription>
+          <CardTitle className="text-xl sm:text-2xl">{t("registerTitle")}</CardTitle>
+          <CardDescription>{t("registerDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="name">昵称</Label>
+              <Label htmlFor="name">{t("name")}</Label>
               <Input
                 id="name"
                 name="name"
-                placeholder="你的昵称"
+                placeholder={t("namePlaceholder")}
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="email">邮箱</Label>
+              <Label htmlFor="email">{t("email")}</Label>
               <Input
                 id="email"
                 name="email"
@@ -116,12 +118,12 @@ export default function RegisterPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="code">验证码</Label>
+              <Label htmlFor="code">{t("code")}</Label>
               <div className="flex gap-2">
                 <Input
                   id="code"
                   name="code"
-                  placeholder="6位验证码"
+                  placeholder={t("codePlaceholder")}
                   maxLength={6}
                   className="flex-1"
                   required
@@ -138,42 +140,42 @@ export default function RegisterPage() {
                   ) : countdown > 0 ? (
                     `${countdown}s`
                   ) : (
-                    "发送验证码"
+                    t("sendCode")
                   )}
                 </Button>
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">密码</Label>
+              <Label htmlFor="password">{t("password")}</Label>
               <Input
                 id="password"
                 name="password"
                 type="password"
-                placeholder="至少6位"
+                placeholder={t("passwordPlaceholder")}
                 minLength={6}
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="confirmPassword">确认密码</Label>
+              <Label htmlFor="confirmPassword">{t("confirmPassword")}</Label>
               <Input
                 id="confirmPassword"
                 name="confirmPassword"
                 type="password"
-                placeholder="再次输入密码"
+                placeholder={t("passwordPlaceholder")}
                 minLength={6}
                 required
               />
             </div>
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              注册
+              {t("registerBtn")}
             </Button>
           </form>
           <p className="text-center text-sm text-muted-foreground mt-4">
-            已有账号？{" "}
+            {t("hasAccount")}{" "}
             <Link href="/login" className="text-primary hover:underline">
-              登录
+              {t("loginLink")}
             </Link>
           </p>
         </CardContent>

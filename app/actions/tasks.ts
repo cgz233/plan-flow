@@ -1,19 +1,20 @@
 "use server";
 
 import { db } from "@/db";
-import { planTasks, plans } from "@/db/schema";
+import { planTasks, plans, longtermCompletions } from "@/db/schema";
 import {
   updateTaskProgressSchema,
   toggleTaskCompleteSchema,
   createTaskSchema,
   updateTaskSchema,
   moveTaskDateSchema,
+  completeLongtermTaskSchema,
 } from "@/features/plans/schemas";
 import { generateId } from "@/lib/utils";
 import { requireUser } from "@/lib/auth";
-import { eq, and } from "drizzle-orm";
+import { eq, and, gte, lte, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { addDays, format, subDays } from "date-fns";
+import { addDays, format, subDays, parseISO, eachDayOfInterval } from "date-fns";
 
 async function verifyTaskOwnership(taskId: string, userId: string) {
   const task = await db
@@ -39,6 +40,9 @@ export async function createTask(formData: FormData) {
     note: formData.get("note") as string || undefined,
     planDate: formData.get("planDate") as string,
     sortOrder: Number(formData.get("sortOrder")) || 0,
+    taskType: (formData.get("taskType") as string) || "daily",
+    startDate: formData.get("startDate") as string || undefined,
+    endDate: formData.get("endDate") as string || undefined,
   };
 
   const validated = createTaskSchema.parse(rawData);
@@ -61,6 +65,9 @@ export async function createTask(formData: FormData) {
     note: validated.note || null,
     planDate: validated.planDate,
     sortOrder: validated.sortOrder,
+    taskType: validated.taskType,
+    startDate: validated.startDate || null,
+    endDate: validated.endDate || null,
   });
 
   revalidatePath("/");
@@ -183,7 +190,7 @@ export async function deleteTask(taskId: string) {
   return { success: true };
 }
 
-export async function bulkImportTasks(planId: string, tasks: Array<{ title: string; note?: string; planDate: string; sortOrder: number }>) {
+export async function bulkImportTasks(planId: string, tasks: Array<{ title: string; note?: string; planDate: string; sortOrder: number; taskType?: string; startDate?: string; endDate?: string }>) {
   const user = await requireUser();
 
   // Verify plan ownership
@@ -224,10 +231,218 @@ export async function bulkImportTasks(planId: string, tasks: Array<{ title: stri
       note: t.note || null,
       planDate: t.planDate,
       sortOrder: offset + t.sortOrder,
+      taskType: t.taskType || "daily",
+      startDate: t.startDate || null,
+      endDate: t.endDate || null,
     };
   });
 
   await db.insert(planTasks).values(values);
   revalidatePath("/");
   return { success: true, count: values.length };
+}
+
+export async function completeLongtermTask(taskId: string, dailyNote?: string) {
+  const user = await requireUser();
+
+  const validated = completeLongtermTaskSchema.parse({ taskId, dailyNote });
+  await verifyTaskOwnership(validated.taskId, user.id);
+
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+
+  // Check if already completed today
+  const existing = await db
+    .select()
+    .from(longtermCompletions)
+    .where(
+      and(
+        eq(longtermCompletions.taskId, validated.taskId),
+        eq(longtermCompletions.completedDate, todayStr)
+      )
+    )
+    .limit(1);
+
+  if (existing.length > 0) {
+    // Already completed today - update the note
+    await db
+      .update(longtermCompletions)
+      .set({ dailyNote: validated.dailyNote || null })
+      .where(eq(longtermCompletions.id, existing[0].id));
+  } else {
+    await db.insert(longtermCompletions).values({
+      id: generateId(),
+      taskId: validated.taskId,
+      completedDate: todayStr,
+      dailyNote: validated.dailyNote || null,
+    });
+  }
+
+  revalidatePath("/");
+  return { success: true };
+}
+
+export async function uncompleteLongtermTask(taskId: string) {
+  const user = await requireUser();
+  await verifyTaskOwnership(taskId, user.id);
+
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+
+  await db
+    .delete(longtermCompletions)
+    .where(
+      and(
+        eq(longtermCompletions.taskId, taskId),
+        eq(longtermCompletions.completedDate, todayStr)
+      )
+    );
+
+  revalidatePath("/");
+  return { success: true };
+}
+
+export async function getLongtermTaskHistory(taskId: string) {
+  const user = await requireUser();
+  await verifyTaskOwnership(taskId, user.id);
+
+  const history = await db
+    .select()
+    .from(longtermCompletions)
+    .where(eq(longtermCompletions.taskId, taskId))
+    .orderBy(longtermCompletions.completedDate);
+
+  return history;
+}
+
+export async function getLongtermCompletionsForDate(taskId: string, date: string) {
+  const completions = await db
+    .select()
+    .from(longtermCompletions)
+    .where(
+      and(
+        eq(longtermCompletions.taskId, taskId),
+        eq(longtermCompletions.completedDate, date)
+      )
+    )
+    .limit(1);
+
+  return completions[0] || null;
+}
+
+export async function getStreak(planId: string) {
+  const user = await requireUser();
+
+  // Verify plan ownership
+  const plan = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.id, planId), eq(plans.userId, user.id)))
+    .limit(1);
+
+  if (plan.length === 0) {
+    return { streak: 0, lastCompletedDate: null };
+  }
+
+  // Get all tasks for this plan
+  const allTasks = await db
+    .select()
+    .from(planTasks)
+    .where(eq(planTasks.planId, planId));
+
+  if (allTasks.length === 0) {
+    return { streak: 0, lastCompletedDate: null };
+  }
+
+  // Group tasks by date
+  const tasksByDate = new Map<string, typeof allTasks>();
+  for (const task of allTasks) {
+    const existing = tasksByDate.get(task.planDate) || [];
+    existing.push(task);
+    tasksByDate.set(task.planDate, existing);
+  }
+
+  // Get all longterm tasks and their completions
+  const longtermTasks = allTasks.filter((t) => t.taskType === "longterm");
+  const longtermCompletionsMap = new Map<string, Set<string>>();
+
+  if (longtermTasks.length > 0) {
+    const allCompletions = await db
+      .select()
+      .from(longtermCompletions)
+      .where(
+        sql`${longtermCompletions.taskId} IN (${sql.join(
+          longtermTasks.map((t) => sql`${t.id}`),
+          sql`, `
+        )})`
+      );
+
+    for (const c of allCompletions) {
+      if (!longtermCompletionsMap.has(c.taskId)) {
+        longtermCompletionsMap.set(c.taskId, new Set());
+      }
+      longtermCompletionsMap.get(c.taskId)!.add(c.completedDate);
+    }
+  }
+
+  // Calculate streak: start from today, go backwards
+  let streak = 0;
+  let currentDate = new Date();
+  const todayStr = format(currentDate, "yyyy-MM-dd");
+
+  // Check if today has tasks - if not, start from yesterday
+  const todayTasks = tasksByDate.get(todayStr);
+  const todayLongterm = longtermTasks.filter(
+    (t) => t.startDate && t.startDate <= todayStr && (!t.endDate || t.endDate >= todayStr)
+  );
+
+  if (!todayTasks && todayLongterm.length === 0) {
+    currentDate = subDays(currentDate, 1);
+  }
+
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const dateStr = format(currentDate, "yyyy-MM-dd");
+
+    // Get daily tasks for this date
+    const dailyTasks = tasksByDate.get(dateStr) || [];
+
+    // Get longterm tasks active on this date
+    const activeLongterm = longtermTasks.filter(
+      (t) => t.startDate && t.startDate <= dateStr && (!t.endDate || t.endDate >= dateStr)
+    );
+
+    // If no tasks at all on this date, skip (don't break streak)
+    if (dailyTasks.length === 0 && activeLongterm.length === 0) {
+      currentDate = subDays(currentDate, 1);
+      // Don't break streak, but also don't increment
+      // Stop if we've gone back too far (1 year)
+      if (streak === 0 && format(currentDate, "yyyy-MM-dd") < format(subDays(new Date(), 365), "yyyy-MM-dd")) {
+        break;
+      }
+      continue;
+    }
+
+    // Check if all daily tasks are completed
+    const allDailyCompleted = dailyTasks.every((t) => t.isCompleted);
+
+    // Check if all active longterm tasks are completed on this date
+    const allLongtermCompleted = activeLongterm.every((t) => {
+      const completions = longtermCompletionsMap.get(t.id);
+      return completions && completions.has(dateStr);
+    });
+
+    if (allDailyCompleted && allLongtermCompleted) {
+      streak++;
+      currentDate = subDays(currentDate, 1);
+    } else {
+      break;
+    }
+
+    // Safety: stop after 1 year
+    if (streak > 365) break;
+  }
+
+  return {
+    streak,
+    lastCompletedDate: streak > 0 ? format(subDays(new Date(), streak > 0 ? streak - 1 : 0), "yyyy-MM-dd") : null,
+  };
 }

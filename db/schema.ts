@@ -34,10 +34,23 @@ export const planTasks = pgTable("plan_tasks", {
   progress: integer("progress").notNull().default(0),
   isCompleted: boolean("is_completed").notNull().default(false),
   completedAt: timestamp("completed_at", { withTimezone: true }),
+  taskType: text("task_type").notNull().default("daily"),
+  startDate: text("start_date"),
+  endDate: text("end_date"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const longtermCompletions = pgTable("longterm_completions", {
+  id: text("id").primaryKey(),
+  taskId: text("task_id").notNull(),
+  completedDate: text("completed_date").notNull(),
+  dailyNote: text("daily_note"),
+  createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
 });
@@ -60,3 +73,5 @@ export type PlanTask = typeof planTasks.$inferSelect;
 export type NewPlanTask = typeof planTasks.$inferInsert;
 export type VerificationCode = typeof verificationCodes.$inferSelect;
 export type NewVerificationCode = typeof verificationCodes.$inferInsert;
+export type LongtermCompletion = typeof longtermCompletions.$inferSelect;
+export type NewLongtermCompletion = typeof longtermCompletions.$inferInsert;

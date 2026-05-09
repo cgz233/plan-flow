@@ -1,32 +1,51 @@
+import createMiddleware from "next-intl/middleware";
+import { routing } from "./i18n/routing";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+
+const intlMiddleware = createMiddleware(routing);
 
 const protectedPaths = ["/plans"];
 const authPaths = ["/login", "/register"];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Extract locale from pathname
+  const pathnameHasLocale = routing.locales.some(
+    (locale) => pathname.startsWith(`/${locale}/`) || pathname === `/${locale}`
+  );
+
+  // Get the path without locale prefix
+  const pathWithoutLocale = pathnameHasLocale
+    ? pathname.replace(/^\/[^/]+/, "") || "/"
+    : pathname;
+
   const sessionCookie = request.cookies.get("planflow_session");
 
   // Check if the path is protected
-  const isProtected = protectedPaths.some((path) => pathname.startsWith(path));
-  const isAuthPath = authPaths.some((path) => pathname.startsWith(path));
+  const isProtected = protectedPaths.some((path) => pathWithoutLocale.startsWith(path));
+  const isAuthPath = authPaths.some((path) => pathWithoutLocale.startsWith(path));
+
+  // Get locale for redirects
+  const locale = pathnameHasLocale ? pathname.split("/")[1] : routing.defaultLocale;
 
   // Redirect unauthenticated users away from protected routes
   if (isProtected && !sessionCookie) {
-    const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("redirect", pathname);
+    const loginUrl = new URL(`/${locale}/login`, request.url);
+    loginUrl.searchParams.set("redirect", pathWithoutLocale);
     return NextResponse.redirect(loginUrl);
   }
 
   // Redirect authenticated users away from auth pages
   if (isAuthPath && sessionCookie) {
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(new URL(`/${locale}`, request.url));
   }
 
-  return NextResponse.next();
+  // Handle i18n routing
+  return intlMiddleware(request);
 }
 
 export const config = {
-  matcher: ["/plans/:path*", "/login", "/register"],
+  matcher: ["/", "/(zh|en)", "/(zh|en)/:path*", "/((?!_next|_vercel|.*\\..*).*)"],
 };

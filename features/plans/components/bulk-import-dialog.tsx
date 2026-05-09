@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,13 +15,7 @@ import { bulkImportTasks } from "@/app/actions/tasks";
 import { toast } from "sonner";
 import { Loader2, Upload, Download, FileSpreadsheet, X } from "lucide-react";
 import * as XLSX from "xlsx";
-
-interface ParsedTask {
-  title: string;
-  note: string;
-  planDate: string;
-  sortOrder: number;
-}
+import { ParsedTask, parseExcelFile } from "../lib/excel-parser";
 
 interface BulkImportDialogProps {
   planId: string;
@@ -29,50 +24,9 @@ interface BulkImportDialogProps {
   onRefresh?: () => Promise<void>;
 }
 
-function parseExcelFile(file: File): Promise<ParsedTask[]> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: "array" });
-        const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json<Record<string, string>>(sheet);
-
-        const tasks: ParsedTask[] = [];
-        for (const row of rows) {
-          const title = (row["任务标题"] || row["title"] || "").toString().trim();
-          const planDate = (row["日期"] || row["date"] || "").toString().trim();
-          if (!title || !planDate) continue;
-
-          // Try to parse date formats like "5月1日" or "2025-05-01"
-          let normalizedDate = planDate;
-          const cnMatch = planDate.match(/(\d{1,2})月(\d{1,2})日/);
-          if (cnMatch) {
-            const month = cnMatch[1].padStart(2, "0");
-            const day = cnMatch[2].padStart(2, "0");
-            const year = new Date().getFullYear();
-            normalizedDate = `${year}-${month}-${day}`;
-          }
-
-          tasks.push({
-            title,
-            note: (row["备注"] || row["note"] || "").toString().trim(),
-            planDate: normalizedDate,
-            sortOrder: tasks.filter((t) => t.planDate === normalizedDate).length,
-          });
-        }
-        resolve(tasks);
-      } catch {
-        reject(new Error("解析 Excel 文件失败"));
-      }
-    };
-    reader.onerror = () => reject(new Error("读取文件失败"));
-    reader.readAsArrayBuffer(file);
-  });
-}
-
 export function BulkImportDialog({ planId, open, onOpenChange, onRefresh }: BulkImportDialogProps) {
+  const t = useTranslations("import");
+  const tCommon = useTranslations("common");
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -89,26 +43,31 @@ export function BulkImportDialog({ planId, open, onOpenChange, onRefresh }: Bulk
 
   const handleFile = useCallback(async (file: File) => {
     if (!file.name.match(/\.(xlsx|xls|csv)$/i)) {
-      toast.error("请上传 Excel 或 CSV 文件");
+      toast.error(t("uploadError"));
       return;
     }
     setIsParsing(true);
     setFileName(file.name);
     try {
-      const tasks = await parseExcelFile(file);
+      const { tasks, errors } = await parseExcelFile(file);
+      if (errors.length > 0) {
+        toast.error(t("invalidDates", { count: errors.length, detail: errors[0] }));
+        setIsParsing(false);
+        return;
+      }
       if (tasks.length === 0) {
-        toast.error("未找到有效任务，请检查文件格式");
+        toast.error(t("noValidTasks"));
         setIsParsing(false);
         return;
       }
       setParsedTasks(tasks);
-      toast.success(`解析到 ${tasks.length} 个任务`);
+      toast.success(t("taskCount", { count: tasks.length }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "解析失败");
+      toast.error(err instanceof Error ? err.message : t("parseFailed"));
     } finally {
       setIsParsing(false);
     }
-  }, []);
+  }, [t]);
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -135,15 +94,15 @@ export function BulkImportDialog({ planId, open, onOpenChange, onRefresh }: Bulk
     try {
       const result = await bulkImportTasks(planId, parsedTasks);
       if (result.success) {
-        toast.success(`成功导入 ${result.count} 个任务`);
+        toast.success(t("importSuccess", { count: result.count || 0 }));
         reset();
         onOpenChange(false);
         await onRefresh?.();
       } else {
-        toast.error(result.error || "导入失败");
+        toast.error(result.error || t("importFailed"));
       }
     } catch {
-      toast.error("导入失败");
+      toast.error(t("importFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -176,9 +135,9 @@ export function BulkImportDialog({ planId, open, onOpenChange, onRefresh }: Bulk
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>批量导入任务</DialogTitle>
+          <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>
-            上传 Excel 或 CSV 文件，自动解析并导入任务
+            {t("description")}
           </DialogDescription>
         </DialogHeader>
 
@@ -187,11 +146,11 @@ export function BulkImportDialog({ planId, open, onOpenChange, onRefresh }: Bulk
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border bg-muted/30 p-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <FileSpreadsheet className="h-4 w-4 shrink-0" />
-              <span>不确定格式？下载示例文件参考</span>
+              <span>{t("noFormat")}</span>
             </div>
             <Button variant="outline" size="sm" onClick={handleDownloadSample} className="shrink-0">
               <Download className="h-4 w-4 mr-1" />
-              下载模板
+              {t("downloadTemplate")}
             </Button>
           </div>
 
@@ -221,16 +180,16 @@ export function BulkImportDialog({ planId, open, onOpenChange, onRefresh }: Bulk
               {isParsing ? (
                 <>
                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground mb-2" />
-                  <p className="text-sm text-muted-foreground">正在解析文件...</p>
+                  <p className="text-sm text-muted-foreground">{t("parsing")}</p>
                 </>
               ) : (
                 <>
                   <Upload className="h-8 w-8 text-muted-foreground mb-2" />
                   <p className="text-sm font-medium mb-1">
-                    拖拽 Excel 文件到此处，或点击选择
+                    {t("dragDrop")}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    支持 .xlsx、.xls、.csv 格式
+                    {t("supportedFormats")}
                   </p>
                 </>
               )}
@@ -243,7 +202,7 @@ export function BulkImportDialog({ planId, open, onOpenChange, onRefresh }: Bulk
                   <FileSpreadsheet className="h-4 w-4 text-green-600" />
                   <span className="font-medium">{fileName}</span>
                   <span className="text-muted-foreground">
-                    · {parsedTasks.length} 个任务
+                    · {t("taskCount", { count: parsedTasks.length })}
                   </span>
                 </div>
                 <Button
@@ -271,14 +230,14 @@ export function BulkImportDialog({ planId, open, onOpenChange, onRefresh }: Bulk
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
+            {tCommon("cancel")}
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={!parsedTasks || parsedTasks.length === 0 || isSubmitting}
           >
             {isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-            导入 {parsedTasks ? `${parsedTasks.length} 个任务` : ""}
+            {tCommon("import")} {parsedTasks ? t("taskCount", { count: parsedTasks.length }) : ""}
           </Button>
         </DialogFooter>
       </DialogContent>

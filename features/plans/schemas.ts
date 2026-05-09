@@ -17,6 +17,9 @@ export const createTaskSchema = z.object({
   note: z.string().max(500).optional(),
   planDate: z.string().min(1, "请选择日期"),
   sortOrder: z.number().int().min(0).default(0),
+  taskType: z.enum(["daily", "longterm"]).default("daily"),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
 });
 
 export const updateTaskSchema = z.object({
@@ -40,6 +43,11 @@ export const moveTaskDateSchema = z.object({
   direction: z.enum(["forward", "backward"]),
 });
 
+export const completeLongtermTaskSchema = z.object({
+  taskId: z.string().min(1),
+  dailyNote: z.string().max(500).optional(),
+});
+
 export const bulkCreateTasksSchema = z.object({
   planId: z.string().min(1),
   tasks: z.array(
@@ -48,6 +56,9 @@ export const bulkCreateTasksSchema = z.object({
       note: z.string().max(500).optional(),
       planDate: z.string().min(1),
       sortOrder: z.number().int().min(0),
+      taskType: z.enum(["daily", "longterm"]).default("daily"),
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
     })
   ),
 });
@@ -59,4 +70,5 @@ export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type UpdateTaskProgressInput = z.infer<typeof updateTaskProgressSchema>;
 export type ToggleTaskCompleteInput = z.infer<typeof toggleTaskCompleteSchema>;
 export type MoveTaskDateInput = z.infer<typeof moveTaskDateSchema>;
+export type CompleteLongtermTaskInput = z.infer<typeof completeLongtermTaskSchema>;
 export type BulkCreateTasksInput = z.infer<typeof bulkCreateTasksSchema>;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,6 +32,8 @@ export function PlanEditDialog({
   open,
   onOpenChange,
 }: PlanEditDialogProps) {
+  const t = useTranslations("plan");
+  const tCommon = useTranslations("common");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [title, setTitle] = useState(currentTitle);
   const [description, setDescription] = useState(currentDescription || "");
@@ -38,17 +41,17 @@ export function PlanEditDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      toast.error("请输入计划名称");
+      toast.error(t("planName"));
       return;
     }
 
     setIsSubmitting(true);
     try {
       await updatePlan(planId, { title, description: description || undefined });
-      toast.success("计划已更新");
+      toast.success(t("planUpdated"));
       onOpenChange(false);
     } catch {
-      toast.error("更新失败");
+      toast.error(tCommon("loading"));
     } finally {
       setIsSubmitting(false);
     }
@@ -58,36 +61,36 @@ export function PlanEditDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>编辑计划</DialogTitle>
+          <DialogTitle>{tCommon("edit")}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="edit-plan-title">计划名称</Label>
+            <Label htmlFor="edit-plan-title">{t("planName")}</Label>
             <Input
               id="edit-plan-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="计划名称"
+              placeholder={t("planName")}
               required
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="edit-plan-desc">计划描述</Label>
+            <Label htmlFor="edit-plan-desc">{t("planDescription")}</Label>
             <Textarea
               id="edit-plan-desc"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="简要描述学习目标"
+              placeholder={t("planDescription")}
               rows={3}
             />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              取消
+              {tCommon("cancel")}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              保存
+              {tCommon("save")}
             </Button>
           </DialogFooter>
         </form>

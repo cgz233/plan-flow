@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { users, plans, planTasks } from "./schema";
+import { users, plans, planTasks, longtermCompletions } from "./schema";
 import bcrypt from "bcryptjs";
 import * as fs from "fs";
 import * as path from "path";
@@ -32,6 +32,7 @@ async function seed() {
 
   // Drop tables if they exist
   await pool.query(`
+    DROP TABLE IF EXISTS longterm_completions CASCADE;
     DROP TABLE IF EXISTS verification_codes CASCADE;
     DROP TABLE IF EXISTS plan_tasks CASCADE;
     DROP TABLE IF EXISTS plans CASCADE;
@@ -68,8 +69,19 @@ async function seed() {
       progress INTEGER NOT NULL DEFAULT 0,
       is_completed BOOLEAN NOT NULL DEFAULT FALSE,
       completed_at TIMESTAMPTZ,
+      task_type TEXT NOT NULL DEFAULT 'daily',
+      start_date TEXT,
+      end_date TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE longterm_completions (
+      id TEXT PRIMARY KEY,
+      task_id TEXT NOT NULL,
+      completed_date TEXT NOT NULL,
+      daily_note TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE verification_codes (

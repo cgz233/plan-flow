@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { useTranslations } from "next-intl";
 
 const CONFETTI_COLORS = [
   "#22c55e", "#3b82f6", "#f59e0b", "#ef4444", "#a855f7",
@@ -18,6 +19,7 @@ interface ConfettiPiece {
 }
 
 export function CelebrationEffect() {
+  const t = useTranslations("task");
   const [visible, setVisible] = useState(true);
 
   const confetti = useMemo<ConfettiPiece[]>(() =>
@@ -67,7 +69,7 @@ export function CelebrationEffect() {
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 animate-slide-down">
         <div className="flex items-center gap-2.5 bg-white shadow-lg shadow-black/10 border border-green-200 rounded-full px-5 py-2.5">
           <span className="text-lg">✨</span>
-          <span className="text-sm font-semibold text-green-700">今日任务全部完成！</span>
+          <span className="text-sm font-semibold text-green-700">{t("allCompleted")}</span>
           <span className="text-lg">✨</span>
         </div>
       </div>

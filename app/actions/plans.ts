@@ -1,12 +1,13 @@
 "use server";
 
 import { db } from "@/db";
-import { plans, planTasks } from "@/db/schema";
+import { plans, planTasks, longtermCompletions } from "@/db/schema";
 import { createPlanSchema, bulkCreateTasksSchema, updatePlanSchema } from "@/features/plans/schemas";
 import { generateId } from "@/lib/utils";
 import { requireUser } from "@/lib/auth";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { format } from "date-fns";
 
 export async function createPlan(formData: FormData) {
   const user = await requireUser();
@@ -90,8 +91,9 @@ export async function getPlans() {
         .from(planTasks)
         .where(eq(planTasks.planId, plan.id));
 
-      const totalTasks = tasks.length;
-      const completedTasks = tasks.filter((t) => t.isCompleted).length;
+      const dailyTasksOnly = tasks.filter((t) => t.taskType !== "longterm");
+      const totalTasks = dailyTasksOnly.length;
+      const completedTasks = dailyTasksOnly.filter((t) => t.isCompleted).length;
       const completionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
       return {
@@ -122,9 +124,35 @@ export async function getPlanById(planId: string) {
     .from(planTasks)
     .where(eq(planTasks.planId, planId));
 
+  // Get today's longterm completions for this plan's longterm tasks
+  const longtermTaskIds = tasks.filter((t) => t.taskType === "longterm").map((t) => t.id);
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+
+  let longtermCompletionsToday: Record<string, { dailyNote: string | null }> = {};
+
+  if (longtermTaskIds.length > 0) {
+    const completions = await db
+      .select()
+      .from(longtermCompletions)
+      .where(
+        and(
+          sql`${longtermCompletions.taskId} IN (${sql.join(
+            longtermTaskIds.map((id) => sql`${id}`),
+            sql`, `
+          )})`,
+          eq(longtermCompletions.completedDate, todayStr)
+        )
+      );
+
+    for (const c of completions) {
+      longtermCompletionsToday[c.taskId] = { dailyNote: c.dailyNote };
+    }
+  }
+
   return {
     ...plan[0],
     tasks,
+    longtermCompletionsToday,
   };
 }
 
