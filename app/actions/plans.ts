@@ -245,22 +245,16 @@ export async function getPlanSummary(planId: string) {
     tasksByDate.set(task.planDate, existing);
   }
 
-  // Expand longterm tasks into every date in their range
+  // Longterm tasks: only add to today's date (not expanded to all dates)
   for (const lt of longtermTasks) {
     const start = lt.startDate || lt.planDate;
-    const end = lt.endDate || todayStr;
-    const effectiveEnd = end > todayStr && !lt.endDate ? todayStr : end;
-    if (start <= effectiveEnd) {
-      const current = new Date(start + "T00:00:00");
-      const endDate = new Date(effectiveEnd + "T00:00:00");
-      while (current <= endDate) {
-        const dateStr = format(current, "yyyy-MM-dd");
-        const existing = tasksByDate.get(dateStr) || [];
-        if (!existing.find((t) => t.id === lt.id)) {
-          existing.push(lt);
-          tasksByDate.set(dateStr, existing);
-        }
-        current.setDate(current.getDate() + 1);
+    // Only show if today is within the task's date range
+    if (start <= todayStr && (!lt.endDate || lt.endDate >= todayStr)) {
+      const existing = tasksByDate.get(todayStr) || [];
+      if (!existing.find((t) => t.id === lt.id)) {
+        // Override planDate to today so it groups correctly downstream
+        existing.push({ ...lt, planDate: todayStr });
+        tasksByDate.set(todayStr, existing);
       }
     }
   }
@@ -303,7 +297,7 @@ export async function getPlanSummary(planId: string) {
   // Today's tasks: full data
   const todayTasks = todayDates.flatMap((d) => tasksByDate.get(d) || []);
 
-  // Future tasks: first 10 daily tasks across dates, plus longterm
+  // Future tasks: first 10 daily tasks across dates (no longterm)
   const FUTURE_BATCH_SIZE = 10;
   const futureTasksFull: typeof allTasks = [];
   const futureRemainingDates: string[] = [];
@@ -313,10 +307,9 @@ export async function getPlanSummary(planId: string) {
   for (const date of futureDates) {
     const dateTasks = tasksByDate.get(date) || [];
     const dailyInDate = dateTasks.filter((t) => t.taskType !== "longterm");
-    const longtermInDate = dateTasks.filter((t) => t.taskType === "longterm");
 
     if (dailyCount < FUTURE_BATCH_SIZE) {
-      futureTasksFull.push(...dateTasks);
+      futureTasksFull.push(...dailyInDate);
       dailyCount += dailyInDate.length;
       if (dailyCount >= FUTURE_BATCH_SIZE) {
         hasMore = futureDates.indexOf(date) < futureDates.length - 1;
@@ -326,7 +319,7 @@ export async function getPlanSummary(planId: string) {
     }
   }
 
-  // Longterm completions for today + loaded future range
+  // Longterm completions for visible range
   const longtermTaskIds = longtermTasks.map((t) => t.id);
   let longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>> = {};
 
@@ -403,48 +396,6 @@ export async function getTasksByDateRange(planId: string, startDate: string, end
       )
     );
 
-  // Expand longterm tasks into dates in range
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-  const tasksByDate = new Map<string, typeof tasks>();
-
-  for (const task of tasks) {
-    const existing = tasksByDate.get(task.planDate) || [];
-    existing.push(task);
-    tasksByDate.set(task.planDate, existing);
-  }
-
-  for (const lt of longtermTasks) {
-    const start = lt.startDate || lt.planDate;
-    const end = lt.endDate || todayStr;
-    const effectiveStart = start > startDate ? start : startDate;
-    const effectiveEnd = (end > todayStr && !lt.endDate ? todayStr : end) < endDate
-      ? (end > todayStr && !lt.endDate ? todayStr : end)
-      : endDate;
-
-    if (effectiveStart <= effectiveEnd) {
-      const current = new Date(effectiveStart + "T00:00:00");
-      const endD = new Date(effectiveEnd + "T00:00:00");
-      while (current <= endD) {
-        const dateStr = format(current, "yyyy-MM-dd");
-        const existing = tasksByDate.get(dateStr) || [];
-        if (!existing.find((t) => t.id === lt.id)) {
-          existing.push(lt);
-          tasksByDate.set(dateStr, existing);
-        }
-        current.setDate(current.getDate() + 1);
-      }
-    }
-  }
-
-  // Sort tasks within each date
-  for (const [, dateTasks] of tasksByDate) {
-    dateTasks.sort((a, b) => {
-      if (a.taskType === "longterm" && b.taskType !== "longterm") return 1;
-      if (a.taskType !== "longterm" && b.taskType === "longterm") return -1;
-      return a.sortOrder - b.sortOrder;
-    });
-  }
-
   // Get longterm completions for the range
   const longtermTaskIds = longtermTasks.map((t) => t.id);
   let longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>> = {};
@@ -470,6 +421,49 @@ export async function getTasksByDateRange(planId: string, startDate: string, end
       }
       longtermCompletionsMap[c.taskId][c.completedDate] = { dailyNote: c.dailyNote };
     }
+  }
+
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const tasksByDate = new Map<string, typeof tasks>();
+
+  for (const task of tasks) {
+    const existing = tasksByDate.get(task.planDate) || [];
+    existing.push(task);
+    tasksByDate.set(task.planDate, existing);
+  }
+
+  // Add longterm tasks only to past dates where they were completed
+  for (const lt of longtermTasks) {
+    const start = lt.startDate || lt.planDate;
+    // Check each date in the requested range
+    const effectiveStart = start > startDate ? start : startDate;
+    const effectiveEnd = lt.endDate && lt.endDate < endDate ? lt.endDate : endDate;
+
+    if (effectiveStart <= effectiveEnd) {
+      const current = new Date(effectiveStart + "T00:00:00");
+      const endD = new Date(effectiveEnd + "T00:00:00");
+      while (current <= endD) {
+        const dateStr = format(current, "yyyy-MM-dd");
+        // Only include longterm task on past dates where it was completed
+        if (dateStr < todayStr && longtermCompletionsMap[lt.id]?.[dateStr]) {
+          const existing = tasksByDate.get(dateStr) || [];
+          if (!existing.find((t) => t.id === lt.id)) {
+            existing.push({ ...lt, planDate: dateStr });
+            tasksByDate.set(dateStr, existing);
+          }
+        }
+        current.setDate(current.getDate() + 1);
+      }
+    }
+  }
+
+  // Sort tasks within each date
+  for (const [, dateTasks] of tasksByDate) {
+    dateTasks.sort((a, b) => {
+      if (a.taskType === "longterm" && b.taskType !== "longterm") return 1;
+      if (a.taskType !== "longterm" && b.taskType === "longterm") return -1;
+      return a.sortOrder - b.sortOrder;
+    });
   }
 
   // Convert map to array of { date, tasks }
