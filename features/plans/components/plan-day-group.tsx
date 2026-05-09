@@ -18,6 +18,7 @@ import {
   closestCenter,
   KeyboardSensor,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   DragEndEvent,
@@ -83,6 +84,12 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
     useSensor(PointerSensor, {
       activationConstraint: {
         delay: 200,
+        tolerance: 5,
+      },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        delay: 250,
         tolerance: 5,
       },
     }),

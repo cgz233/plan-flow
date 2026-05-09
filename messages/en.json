@@ -185,6 +185,18 @@
     "changePassword": "Change Password",
     "passwordUpdated": "Password changed"
   },
+  "theme": {
+    "switchTheme": "Switch Theme",
+    "default": "Default",
+    "slate": "Slate",
+    "stone": "Stone",
+    "ocean": "Ocean",
+    "emerald": "Emerald",
+    "rose": "Rose",
+    "violet": "Violet",
+    "amber": "Amber",
+    "midnight": "Midnight"
+  },
   "footer": {
     "copyright": "© {year} GeekZero. All rights reserved.",
     "icp": "鲁ICP备2023002307号-2"

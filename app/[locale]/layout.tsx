@@ -7,6 +7,7 @@ import { Toaster } from "sonner";
 import { getCurrentUser } from "@/lib/auth";
 import { UserNav } from "@/components/layout/user-nav";
 import { LocaleSwitch } from "@/components/layout/locale-switch";
+import { ThemeSwitch } from "@/components/layout/theme-switch";
 import Link from "next/link";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -48,6 +49,7 @@ export default async function LocaleLayout({
                     {t("newPlan")}
                   </Link>
                 )}
+                <ThemeSwitch />
                 <LocaleSwitch />
                 <UserNav user={user} />
               </div>

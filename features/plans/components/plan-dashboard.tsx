@@ -53,6 +53,7 @@ interface PlanDashboardProps {
 export function PlanDashboard({
   planId,
   planTitle,
+  planDescription,
   pastSummaries,
   todayTasks,
   futureTasks,
@@ -269,29 +270,29 @@ export function PlanDashboard({
   return (
     <div className="space-y-6">
       {/* Action buttons */}
-      <div className="flex justify-end gap-2 flex-wrap">
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={allTasksForExport.length === 0}>
-          <Download className="h-4 w-4 mr-1.5" />
-          {tCommon("export")}
+      <div className="flex justify-end gap-1.5 sm:gap-2 flex-wrap">
+        <Button variant="outline" size="sm" onClick={handleExport} disabled={allTasksForExport.length === 0} className="h-8 px-2 sm:px-3">
+          <Download className="h-3.5 w-3.5 sm:mr-1.5" />
+          <span className="hidden sm:inline">{tCommon("export")}</span>
         </Button>
-        <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-          <FileSpreadsheet className="h-4 w-4 mr-1.5" />
-          {tCommon("import")}
+        <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="h-8 px-2 sm:px-3">
+          <FileSpreadsheet className="h-3.5 w-3.5 sm:mr-1.5" />
+          <span className="hidden sm:inline">{tCommon("import")}</span>
         </Button>
-        <Button variant="outline" size="sm" onClick={() => setAdvanceOpen(true)}>
-          <ArrowLeft className="h-4 w-4 mr-1.5" />
-          {tTask("advance")}
+        <Button variant="outline" size="sm" onClick={() => setAdvanceOpen(true)} className="h-8 px-2 sm:px-3">
+          <ArrowLeft className="h-3.5 w-3.5 sm:mr-1.5" />
+          <span className="hidden sm:inline">{tTask("advance")}</span>
         </Button>
-        <Button variant="outline" size="sm" onClick={() => setPostponeOpen(true)}>
-          <ArrowRight className="h-4 w-4 mr-1.5" />
-          {tTask("postpone")}
+        <Button variant="outline" size="sm" onClick={() => setPostponeOpen(true)} className="h-8 px-2 sm:px-3">
+          <ArrowRight className="h-3.5 w-3.5 sm:mr-1.5" />
+          <span className="hidden sm:inline">{tTask("postpone")}</span>
         </Button>
         <Button size="sm" onClick={() => {
           setAddTaskDate(null);
           setAddOpen(true);
-        }}>
-          <Plus className="h-4 w-4 mr-1.5" />
-          {tTask("addTask")}
+        }} className="h-8 px-2 sm:px-3">
+          <Plus className="h-3.5 w-3.5 sm:mr-1.5" />
+          <span className="hidden sm:inline">{tTask("addTask")}</span>
         </Button>
       </div>
 

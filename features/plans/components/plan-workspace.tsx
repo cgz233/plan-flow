@@ -28,6 +28,7 @@ import {
   closestCenter,
   KeyboardSensor,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   DragEndEvent,
@@ -112,6 +113,12 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
     useSensor(PointerSensor, {
       activationConstraint: {
         delay: 200,
+        tolerance: 5,
+      },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        delay: 250,
         tolerance: 5,
       },
     }),
@@ -280,6 +287,11 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
           </Link>
           </div>
         </div>
+
+        {/* Plan description */}
+        {activePlan?.description && (
+          <p className="text-sm text-muted-foreground px-1">{activePlan.description}</p>
+        )}
 
         {/* Active plan actions + progress */}
         {activePlanSummary && activePlanId && (

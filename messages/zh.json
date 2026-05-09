@@ -9,7 +9,7 @@
     "confirm": "确定",
     "loading": "加载中...",
     "export": "导出",
-    "import": "批量导入",
+    "import": "导入",
     "download": "下载",
     "close": "关闭",
     "back": "返回",
@@ -90,7 +90,7 @@
     "expandPast": "点击展开查看"
   },
   "import": {
-    "title": "批量导入任务",
+    "title": "导入任务",
     "description": "上传 Excel 或 CSV 文件，自动解析并导入任务",
     "noFormat": "不确定格式？下载示例文件参考",
     "downloadTemplate": "下载模板",
@@ -184,6 +184,18 @@
     "newPasswordPlaceholder": "至少6位",
     "changePassword": "修改密码",
     "passwordUpdated": "密码已修改"
+  },
+  "theme": {
+    "switchTheme": "切换主题",
+    "default": "默认",
+    "slate": "板岩灰",
+    "stone": "原石灰",
+    "ocean": "海洋蓝",
+    "emerald": "翡翠绿",
+    "rose": "玫瑰红",
+    "violet": "梦幻紫",
+    "amber": "琥珀橙",
+    "midnight": "午夜暗黑"
   },
   "footer": {
     "copyright": "© {year} GeekZero. All rights reserved.",
