@@ -54,7 +54,12 @@
     "taskUncompleted": "Completion undone",
     "todayCompleted": "Marked as done for today",
     "todayUncompleted": "Today's completion undone",
-    "allCompleted": "All tasks completed today!"
+    "allCompleted": "All tasks completed today!",
+    "postpone": "Postpone",
+    "postponeConfirm": "Postpone tasks?",
+    "postponeConfirmDesc": "All incomplete tasks from today onwards will be delayed by one day.",
+    "postponeSuccess": "Postponed {count} tasks",
+    "postponeNoTasks": "No tasks to postpone"
   },
   "plan": {
     "pastTasks": "Past Tasks",

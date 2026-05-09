@@ -323,6 +323,52 @@ export async function getLongtermCompletionsForDate(taskId: string, date: string
   return completions[0] || null;
 }
 
+export async function postponeTasks(planId: string) {
+  const user = await requireUser();
+
+  // Verify plan ownership
+  const plan = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.id, planId), eq(plans.userId, user.id)))
+    .limit(1);
+
+  if (plan.length === 0) {
+    return { success: false, error: "计划不存在" };
+  }
+
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+
+  // Find all incomplete daily tasks from today onwards
+  const tasks = await db
+    .select()
+    .from(planTasks)
+    .where(
+      and(
+        eq(planTasks.planId, planId),
+        eq(planTasks.taskType, "daily"),
+        eq(planTasks.isCompleted, false),
+        gte(planTasks.planDate, todayStr)
+      )
+    );
+
+  if (tasks.length === 0) {
+    return { success: true, count: 0 };
+  }
+
+  // Shift each task forward by 1 day
+  for (const task of tasks) {
+    const newDate = format(addDays(parseISO(task.planDate), 1), "yyyy-MM-dd");
+    await db
+      .update(planTasks)
+      .set({ planDate: newDate, updatedAt: new Date() })
+      .where(eq(planTasks.id, task.id));
+  }
+
+  revalidatePath("/");
+  return { success: true, count: tasks.length };
+}
+
 export async function getStreak(planId: string) {
   const user = await requireUser();
 

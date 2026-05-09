@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { format, parseISO } from "date-fns";
+import { zhCN, enUS } from "date-fns/locale";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,9 +19,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ProgressSelector } from "./progress-selector";
 import { TaskEditDialog } from "./task-edit-dialog";
-import { updateTaskProgress, toggleTaskComplete, deleteTask, moveTaskDate, completeLongtermTask, uncompleteLongtermTask } from "@/app/actions/tasks";
+import { updateTaskProgress, deleteTask, moveTaskDate, completeLongtermTask, uncompleteLongtermTask } from "@/app/actions/tasks";
 import { toast } from "sonner";
-import { Check, Trash2, Loader2, Pencil, ChevronLeft, ChevronRight, CalendarClock, X } from "lucide-react";
+import { Check, Trash2, Loader2, Pencil, ChevronUp, ChevronDown, CalendarClock, X } from "lucide-react";
 import type { PlanTask } from "@/db/schema";
 
 interface TaskItemProps {
@@ -34,6 +36,7 @@ interface TaskItemProps {
 export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday, longtermDailyNote, longtermDate }: TaskItemProps) {
   const t = useTranslations("task");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
   const [isLoading, setIsLoading] = useState(false);
   const [optimisticProgress, setOptimisticProgress] = useState(task.progress);
   const [optimisticCompleted, setOptimisticCompleted] = useState(task.isCompleted);
@@ -44,6 +47,17 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
   const [dailyNote, setDailyNote] = useState(longtermDailyNote || "");
 
   const isLongterm = task.taskType === "longterm";
+
+  const longtermBadgeText = (() => {
+    if (!isLongterm) return "";
+    const dateFnsLocale = locale === "zh" ? zhCN : enUS;
+    if (task.endDate) {
+      const start = format(parseISO(task.startDate || task.planDate), "M月d日", { locale: dateFnsLocale });
+      const end = format(parseISO(task.endDate), "M月d日", { locale: dateFnsLocale });
+      return `${start} - ${end}`;
+    }
+    return t("longtermBadge");
+  })();
 
   const handleProgressChange = async (progress: number) => {
     setIsLoading(true);
@@ -57,25 +71,6 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
     } catch {
       setOptimisticProgress(task.progress);
       setOptimisticCompleted(task.isCompleted);
-      toast.error(tCommon("loading"));
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleToggleComplete = async () => {
-    setIsLoading(true);
-    const newCompleted = !optimisticCompleted;
-    setOptimisticCompleted(newCompleted);
-    setOptimisticProgress(newCompleted ? 100 : 0);
-
-    try {
-      await toggleTaskComplete({ taskId: task.id, isCompleted: newCompleted });
-      toast.success(newCompleted ? t("taskCompleted") : t("taskUncompleted"));
-      await onRefresh?.();
-    } catch {
-      setOptimisticCompleted(task.isCompleted);
-      setOptimisticProgress(task.progress);
       toast.error(tCommon("loading"));
     } finally {
       setIsLoading(false);
@@ -159,7 +154,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             <span className="font-medium truncate">{task.title}</span>
             <Badge variant="outline" className="shrink-0 text-xs gap-1">
               <CalendarClock className="h-3 w-3" />
-              {t("longtermBadge")}
+              {longtermBadgeText}
             </Badge>
             {optimisticLongtermDone && (
               <>
@@ -399,41 +394,26 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           disabled={isLoading}
         />
 
-        <Button
-          variant={optimisticCompleted ? "outline" : "default"}
-          size="sm"
-          onClick={handleToggleComplete}
-          disabled={isLoading}
-          className="h-9 shrink-0"
-        >
-          {isLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Check className="h-4 w-4 mr-1" />
-          )}
-          <span className="text-sm">{optimisticCompleted ? t("uncomplete") : t("complete")}</span>
-        </Button>
-
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex flex-col items-center gap-0.5 shrink-0">
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon"
             onClick={() => handleMoveDate("backward")}
             disabled={isLoading}
-            className="h-9 w-9"
+            className="h-5 w-7 text-muted-foreground hover:text-foreground"
             title={t("moveBackward")}
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronUp className="h-3.5 w-3.5" />
           </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon"
             onClick={() => handleMoveDate("forward")}
             disabled={isLoading}
-            className="h-9 w-9"
+            className="h-5 w-7 text-muted-foreground hover:text-foreground"
             title={t("moveForward")}
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronDown className="h-3.5 w-3.5" />
           </Button>
         </div>
 
@@ -486,7 +466,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           )}
         </div>
 
-        {/* Progress selector - full width */}
+        {/* Progress slider - full width */}
         <div className="px-4 pb-3">
           <ProgressSelector
             value={optimisticProgress}
@@ -497,41 +477,26 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
 
         {/* Action buttons */}
         <div className="flex items-center gap-2 px-4 pb-4">
-          <Button
-            variant={optimisticCompleted ? "outline" : "default"}
-            size="sm"
-            onClick={handleToggleComplete}
-            disabled={isLoading}
-            className="h-9 flex-1"
-          >
-            {isLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Check className="h-4 w-4 mr-1" />
-            )}
-            <span className="text-xs">{optimisticCompleted ? t("uncomplete") : t("complete")}</span>
-          </Button>
-
-          <div className="flex items-center gap-1">
+          <div className="flex flex-col items-center gap-0.5">
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
               onClick={() => handleMoveDate("backward")}
               disabled={isLoading}
-              className="h-9 w-9"
+              className="h-5 w-7 text-muted-foreground hover:text-foreground"
               title={t("moveBackward")}
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronUp className="h-3.5 w-3.5" />
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
               onClick={() => handleMoveDate("forward")}
               disabled={isLoading}
-              className="h-9 w-9"
+              className="h-5 w-7 text-muted-foreground hover:text-foreground"
               title={t("moveForward")}
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronDown className="h-3.5 w-3.5" />
             </Button>
           </div>
 

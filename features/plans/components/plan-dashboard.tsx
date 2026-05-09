@@ -8,8 +8,20 @@ import { BulkImportDialog } from "./bulk-import-dialog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, FileSpreadsheet, Download, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { Plus, FileSpreadsheet, Download, ChevronDown, ChevronRight, Loader2, ArrowRight } from "lucide-react";
 import { getTasksByDateRange } from "@/app/actions/plans";
+import { postponeTasks } from "@/app/actions/tasks";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { format } from "date-fns";
 import * as XLSX from "xlsx";
 import type { PlanTask } from "@/db/schema";
@@ -55,6 +67,8 @@ export function PlanDashboard({
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [pastCollapsed, setPastCollapsed] = useState(true);
+  const [postponeOpen, setPostponeOpen] = useState(false);
+  const [postponing, setPostponing] = useState(false);
 
   // Past expanded: loaded day groups
   const [pastLoading, setPastLoading] = useState(false);
@@ -198,6 +212,27 @@ export function PlanDashboard({
     XLSX.writeFile(wb, `${planTitle || "PlanFlow"}_任务导出.xlsx`);
   };
 
+  const handlePostpone = async () => {
+    setPostponing(true);
+    try {
+      const result = await postponeTasks(planId);
+      if (result.success) {
+        const count = result.count ?? 0;
+        if (count > 0) {
+          toast.success(tTask("postponeSuccess", { count }));
+        } else {
+          toast.info(tTask("postponeNoTasks"));
+        }
+        onRefresh();
+      }
+    } catch {
+      toast.error(tCommon("delete"));
+    } finally {
+      setPostponing(false);
+      setPostponeOpen(false);
+    }
+  };
+
   const existingDates = [
     ...pastSummaries.map((s) => s.date),
     ...todayDates,
@@ -218,6 +253,10 @@ export function PlanDashboard({
         <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
           <FileSpreadsheet className="h-4 w-4 mr-1.5" />
           {tCommon("import")}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setPostponeOpen(true)}>
+          <ArrowRight className="h-4 w-4 mr-1.5" />
+          {tTask("postpone")}
         </Button>
         <Button size="sm" onClick={() => setAddOpen(true)}>
           <Plus className="h-4 w-4 mr-1.5" />
@@ -348,6 +387,28 @@ export function PlanDashboard({
         onOpenChange={setImportOpen}
         onRefresh={onRefresh}
       />
+
+      {/* Postpone confirmation */}
+      <AlertDialog open={postponeOpen} onOpenChange={setPostponeOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tTask("postponeConfirm")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tTask("postponeConfirmDesc")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handlePostpone}
+              disabled={postponing}
+            >
+              {postponing && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+              {tCommon("confirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

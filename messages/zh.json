@@ -35,7 +35,7 @@
     "longtermTask": "长期任务",
     "longtermBadge": "长期",
     "completedToday": "今日已完成",
-    "completeToday": "完成今日",
+    "completeToday": "今日完成",
     "startDate": "开始日期",
     "endDate": "结束日期",
     "endDateOptional": "结束日期（可选，留空表示永久）",
@@ -54,7 +54,12 @@
     "taskUncompleted": "已取消完成",
     "todayCompleted": "今日任务已标记完成",
     "todayUncompleted": "已取消今日完成",
-    "allCompleted": "今日任务全部完成！"
+    "allCompleted": "今日任务全部完成！",
+    "postpone": "顺延",
+    "postponeConfirm": "确定要顺延吗？",
+    "postponeConfirmDesc": "今天及以后所有未完成的任务将往后延迟一天。",
+    "postponeSuccess": "已顺延 {count} 个任务",
+    "postponeNoTasks": "没有需要顺延的任务"
   },
   "plan": {
     "pastTasks": "过去的任务",
