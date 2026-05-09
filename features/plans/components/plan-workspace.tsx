@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter, Link } from "@/i18n/navigation";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { PlanDashboard } from "./plan-dashboard";
 import { PlanEditDialog } from "./plan-edit-dialog";
 import { Button } from "@/components/ui/button";
@@ -50,8 +49,6 @@ interface PlanWorkspaceProps {
 
 export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const locale = useLocale();
   const t = useTranslations("plan");
   const tCommon = useTranslations("common");
   const tTask = useTranslations("task");
@@ -99,17 +96,23 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
     }
   }, [activePlanId, router, fetchStreak, t]);
 
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const refreshPlan = useCallback(async () => {
     if (!activePlanId) return;
-    try {
-      const detail = await getPlanById(activePlanId);
-      if (detail) {
-        setActivePlan(detail);
-        fetchStreak(activePlanId);
+    // Debounce: wait 200ms before actually refreshing
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    refreshTimerRef.current = setTimeout(async () => {
+      try {
+        const detail = await getPlanById(activePlanId);
+        if (detail) {
+          setActivePlan(detail);
+          fetchStreak(activePlanId);
+        }
+      } catch {
+        // silent
       }
-    } catch {
-      // silent
-    }
+    }, 200);
   }, [activePlanId, fetchStreak]);
 
   const handleDeletePlan = async () => {

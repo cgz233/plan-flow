@@ -41,7 +41,7 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
   useEffect(() => {
     if (isToday && isAllCompleted && !prevAllCompletedRef.current) {
       setShowCelebration(true);
-      const timer = setTimeout(() => setShowCelebration(false), 3500);
+      const timer = setTimeout(() => setShowCelebration(false), 2500);
       return () => clearTimeout(timer);
     }
     prevAllCompletedRef.current = isAllCompleted;

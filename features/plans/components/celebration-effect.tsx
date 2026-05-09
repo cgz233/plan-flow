@@ -23,20 +23,20 @@ export function CelebrationEffect() {
   const [visible, setVisible] = useState(true);
 
   const confetti = useMemo<ConfettiPiece[]>(() =>
-    Array.from({ length: 40 }, (_, i) => ({
+    Array.from({ length: 20 }, (_, i) => ({
       id: i,
       color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
       left: Math.random() * 100,
-      delay: Math.random() * 0.6,
-      duration: 1.8 + Math.random() * 1.2,
-      size: 5 + Math.random() * 5,
+      delay: Math.random() * 0.4,
+      duration: 1.2 + Math.random() * 0.8,
+      size: 4 + Math.random() * 4,
       rotation: Math.random() * 360,
     })),
     []
   );
 
   useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), 3000);
+    const timer = setTimeout(() => setVisible(false), 2000);
     return () => clearTimeout(timer);
   }, []);
 

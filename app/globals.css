@@ -68,9 +68,11 @@
 }
 
 .confetti-piece {
-  animation: confetti-fall 2.5s ease-out forwards;
+  animation: confetti-fall 1.5s ease-out forwards;
+  will-change: transform, opacity;
 }
 
 .animate-slide-down {
-  animation: slide-down 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slide-down 1.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
 }
