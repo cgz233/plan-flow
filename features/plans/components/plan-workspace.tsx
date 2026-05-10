@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import { PlanDashboard } from "./plan-dashboard";
 import { PlanEditDialog } from "./plan-edit-dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
   AlertDialog,
@@ -19,7 +18,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { deletePlan, getPlanSummary, updatePlanOrder } from "@/app/actions/plans";
-import { getStreak } from "@/app/actions/tasks";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Loader2, Flame } from "lucide-react";
 import type { PlanTask } from "@/db/schema";
@@ -66,6 +64,8 @@ interface PlanSummaryData {
   futureRemainingDates: string[];
   hasMore: boolean;
   longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>>;
+  streak: number;
+  streakPending: boolean;
 }
 
 interface PlanWorkspaceProps {
@@ -87,8 +87,8 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [streak, setStreak] = useState(0);
-  const [streakPending, setStreakPending] = useState(false);
+  const [streak, setStreak] = useState(initialPlan?.streak ?? 0);
+  const [streakPending, setStreakPending] = useState(initialPlan?.streakPending ?? false);
   const [localPlans, setLocalPlans] = useState<PlanSummaryTab[]>(plans);
   const [isMounted, setIsMounted] = useState(false);
 
@@ -148,23 +148,6 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
     }
   };
 
-  // Fetch streak on mount and when active plan changes
-  const fetchStreak = useCallback(async (planId: string) => {
-    try {
-      const result = await getStreak(planId);
-      setStreak(result.streak);
-      setStreakPending(result.streakPending ?? false);
-    } catch {
-      setStreak(0);
-      setStreakPending(false);
-    }
-  }, []);
-
-  // Fetch initial streak
-  useEffect(() => {
-    if (activePlanId) fetchStreak(activePlanId);
-  }, [activePlanId, fetchStreak]);
-
   const switchPlan = useCallback(async (planId: string) => {
     if (planId === activePlanId) return;
     setIsLoading(true);
@@ -173,15 +156,16 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
       if (detail) {
         setActivePlan(detail);
         setActivePlanId(planId);
+        setStreak(detail.streak);
+        setStreakPending(detail.streakPending);
         router.replace(`/?planId=${planId}`, { scroll: false });
-        fetchStreak(planId);
       }
     } catch {
       toast.error(t("loadFailed"));
     } finally {
       setIsLoading(false);
     }
-  }, [activePlanId, router, fetchStreak, t]);
+  }, [activePlanId, router, t]);
 
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -194,13 +178,14 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
         const detail = await getPlanSummary(activePlanId);
         if (detail) {
           setActivePlan(detail);
-          fetchStreak(activePlanId);
+          setStreak(detail.streak);
+          setStreakPending(detail.streakPending);
         }
       } catch {
         // silent
       }
     }, 200);
-  }, [activePlanId, fetchStreak]);
+  }, [activePlanId]);
 
   const handleDeletePlan = async () => {
     if (!activePlanId) return;
@@ -216,6 +201,10 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
         const detail = await getPlanSummary(nextId);
         setActivePlan(detail);
         setActivePlanId(nextId);
+        if (detail) {
+          setStreak(detail.streak);
+          setStreakPending(detail.streakPending);
+        }
         router.replace(`/?planId=${nextId}`, { scroll: false });
       } else {
         setActivePlan(null);
@@ -262,27 +251,14 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
               </DndContext>
             ) : (
               localPlans.map((plan) => (
-                <button
+                <SortablePlanTab
                   key={plan.id}
+                  id={plan.id}
+                  title={plan.title}
+                  completionRate={plan.completionRate}
+                  isActive={plan.id === activePlanId}
                   onClick={() => switchPlan(plan.id)}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors shrink-0 ${
-                    plan.id === activePlanId
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
-                  }`}
-                >
-                  <span>{plan.title}</span>
-                  <Badge
-                    variant={plan.id === activePlanId ? "outline" : "secondary"}
-                    className={`text-xs ${
-                      plan.id === activePlanId
-                        ? "border-primary-foreground/30 text-primary-foreground"
-                        : ""
-                    }`}
-                  >
-                    {plan.completionRate}%
-                  </Badge>
-                </button>
+                />
               ))
             )}
           <Link

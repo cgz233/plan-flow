@@ -372,6 +372,38 @@ export async function getPlanSummary(planId: string) {
     }
   }
 
+  // Compute streak from daily tasks
+  const todayTasksForStreak = tasksByDate.get(todayStr)?.filter((t) => t.taskType === "daily") || [];
+  const todayPending = todayTasksForStreak.length > 0 && !todayTasksForStreak.every((t) => t.isCompleted);
+
+  let streak = 0;
+  let currentDate = new Date();
+  if (todayTasksForStreak.length === 0 || todayPending) {
+    currentDate = subDays(currentDate, 1);
+  }
+
+  while (true) {
+    const dateStr = format(currentDate, "yyyy-MM-dd");
+    const dateTasks = tasksByDate.get(dateStr)?.filter((t) => t.taskType === "daily");
+
+    if (!dateTasks || dateTasks.length === 0) {
+      currentDate = subDays(currentDate, 1);
+      if (streak === 0 && format(currentDate, "yyyy-MM-dd") < format(subDays(new Date(), 365), "yyyy-MM-dd")) {
+        break;
+      }
+      continue;
+    }
+
+    if (dateTasks.every((t) => t.isCompleted)) {
+      streak++;
+      currentDate = subDays(currentDate, 1);
+    } else {
+      break;
+    }
+
+    if (streak > 365) break;
+  }
+
   return {
     ...plan[0],
     pastSummaries,
@@ -380,6 +412,8 @@ export async function getPlanSummary(planId: string) {
     futureRemainingDates,
     hasMore,
     longtermCompletionsMap,
+    streak,
+    streakPending: todayPending,
   };
 }
 

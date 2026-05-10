@@ -5,7 +5,6 @@ import { useTranslations, useLocale } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { TaskItem } from "./task-item";
 import { SortableTaskItem } from "./sortable-task-item";
 import { CelebrationEffect } from "./celebration-effect";
 import { Button } from "@/components/ui/button";
@@ -186,7 +185,7 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
               </DndContext>
             ) : (
               localTasks.map((task, index) => (
-                <TaskItem
+                <SortableTaskItem
                   key={`${task.id}-${date}`}
                   task={task}
                   displayIndex={index + 1}
