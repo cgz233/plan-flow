@@ -8,6 +8,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { UserNav } from "@/components/layout/user-nav";
 import { LocaleSwitch } from "@/components/layout/locale-switch";
 import { ThemeSwitch } from "@/components/layout/theme-switch";
+import { WorkspaceLayoutSwitch } from "@/components/layout/workspace-layout-switch";
 import { HomeLink } from "@/components/layout/home-link";
 import Link from "next/link";
 
@@ -47,6 +48,11 @@ export default async function LocaleLayout({
                   >
                     {t("newPlan")}
                   </Link>
+                )}
+                {user && (
+                  <div className="hidden md:block">
+                    <WorkspaceLayoutSwitch />
+                  </div>
                 )}
                 <ThemeSwitch />
                 <LocaleSwitch />

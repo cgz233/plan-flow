@@ -91,7 +91,10 @@
     "pastAll": "All",
     "past5Days": "5D",
     "past10Days": "10D",
-    "past30Days": "30D"
+    "past30Days": "30D",
+    "layout": "Layout",
+    "layoutTop": "Top bar",
+    "layoutSidebar": "Sidebar"
   },
   "import": {
     "title": "Bulk Import Tasks",

@@ -4,9 +4,18 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter, Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { PlanDashboard } from "./plan-dashboard";
+import { PlanDashboardActionsBar, PlanDashboardActionsProvider } from "./plan-dashboard-actions";
 import { PlanEditDialog } from "./plan-edit-dialog";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import {
+  DEFAULT_WORKSPACE_LAYOUT,
+  WORKSPACE_LAYOUT_CHANGE_EVENT,
+  WORKSPACE_LAYOUT_STORAGE_KEY,
+  isWorkspaceLayout,
+  type WorkspaceLayout,
+} from "@/lib/workspace-layout";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,6 +45,7 @@ import {
   SortableContext,
   sortableKeyboardCoordinates,
   horizontalListSortingStrategy,
+  verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { SortablePlanTab } from "./sortable-plan-tab";
 
@@ -71,9 +81,10 @@ interface PlanSummaryData {
 interface PlanWorkspaceProps {
   plans: PlanSummaryTab[];
   initialPlan: PlanSummaryData | null;
+  initialLayout?: WorkspaceLayout;
 }
 
-export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
+export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORKSPACE_LAYOUT }: PlanWorkspaceProps) {
   const router = useRouter();
   const t = useTranslations("plan");
   const tCommon = useTranslations("common");
@@ -91,12 +102,36 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
   const [streakPending, setStreakPending] = useState(initialPlan?.streakPending ?? false);
   const [localPlans, setLocalPlans] = useState<PlanSummaryTab[]>(plans);
   const [isMounted, setIsMounted] = useState(false);
+  const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayout>(initialLayout);
 
   useEffect(() => {
     setIsMounted(true);
+
+    const handleWorkspaceLayoutChange = (event: Event) => {
+      const layout = (event as CustomEvent<WorkspaceLayout>).detail;
+      if (isWorkspaceLayout(layout)) {
+        setWorkspaceLayout(layout);
+      }
+    };
+
+    const handleStorageChange = (event: StorageEvent) => {
+      if (event.key !== WORKSPACE_LAYOUT_STORAGE_KEY) return;
+      if (isWorkspaceLayout(event.newValue)) {
+        setWorkspaceLayout(event.newValue);
+      } else {
+        setWorkspaceLayout(DEFAULT_WORKSPACE_LAYOUT);
+      }
+    };
+
+    window.addEventListener(WORKSPACE_LAYOUT_CHANGE_EVENT, handleWorkspaceLayoutChange);
+    window.addEventListener("storage", handleStorageChange);
+
+    return () => {
+      window.removeEventListener(WORKSPACE_LAYOUT_CHANGE_EVENT, handleWorkspaceLayoutChange);
+      window.removeEventListener("storage", handleStorageChange);
+    };
   }, []);
 
-  // Sync localPlans if props.plans change
   useEffect(() => {
     setLocalPlans(plans);
   }, [plans]);
@@ -138,40 +173,41 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
       const oldIndex = localPlans.findIndex((i) => i.id === active.id);
       const newIndex = localPlans.findIndex((i) => i.id === over.id);
       const newItems = arrayMove(localPlans, oldIndex, newIndex);
-      
+
       setLocalPlans(newItems);
-      
-      // Save to backend
-      updatePlanOrder(newItems.map(i => i.id)).catch(() => {
-         toast.error(tCommon("delete")); // or generic error
+
+      updatePlanOrder(newItems.map((i) => i.id)).catch(() => {
+        toast.error(tCommon("delete"));
       });
     }
   };
 
-  const switchPlan = useCallback(async (planId: string) => {
-    if (planId === activePlanId) return;
-    setIsLoading(true);
-    try {
-      const detail = await getPlanSummary(planId);
-      if (detail) {
-        setActivePlan(detail);
-        setActivePlanId(planId);
-        setStreak(detail.streak);
-        setStreakPending(detail.streakPending);
-        router.replace(`/?planId=${planId}`, { scroll: false });
+  const switchPlan = useCallback(
+    async (planId: string) => {
+      if (planId === activePlanId) return;
+      setIsLoading(true);
+      try {
+        const detail = await getPlanSummary(planId);
+        if (detail) {
+          setActivePlan(detail);
+          setActivePlanId(planId);
+          setStreak(detail.streak);
+          setStreakPending(detail.streakPending);
+          router.replace(`/?planId=${planId}`, { scroll: false });
+        }
+      } catch {
+        toast.error(t("loadFailed"));
+      } finally {
+        setIsLoading(false);
       }
-    } catch {
-      toast.error(t("loadFailed"));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [activePlanId, router, t]);
+    },
+    [activePlanId, router, t]
+  );
 
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refreshPlan = useCallback(async () => {
     if (!activePlanId) return;
-    // Debounce: wait 200ms before actually refreshing
     if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     refreshTimerRef.current = setTimeout(async () => {
       try {
@@ -182,7 +218,6 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
           setStreakPending(detail.streakPending);
         }
       } catch {
-        // silent
       }
     }, 200);
   }, [activePlanId]);
@@ -194,7 +229,6 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
       await deletePlan(activePlanId);
       toast.success(t("planDeleted"));
       setIsDeleting(false);
-      // Switch to next plan or clear
       const remaining = plans.filter((p) => p.id !== activePlanId);
       if (remaining.length > 0) {
         const nextId = remaining[0].id;
@@ -218,39 +252,39 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
     }
   };
 
-  const activePlanSummary = plans.find((p) => p.id === activePlanId);
+  const activePlanSummary = localPlans.find((p) => p.id === activePlanId);
+  const isSidebarLayout = workspaceLayout === "sidebar";
+  const planOrientation = isSidebarLayout ? "vertical" : "horizontal";
+  const workspacePaneClassName = isSidebarLayout
+    ? "space-y-4 lg:sticky lg:top-4 lg:self-start"
+    : "space-y-4";
+  const actionsBarClassName = isSidebarLayout
+    ? "border-t border-border/50 pt-2.5"
+    : "flex justify-end gap-1.5 sm:gap-2 flex-wrap";
 
-  return (
-    <div className="space-y-6">
-      {/* Top bar: plan tabs + actions */}
-      <div className="flex flex-col gap-4">
-        {/* Plan tabs */}
-        <div className="w-full overflow-x-auto pb-1" style={{ WebkitOverflowScrolling: "touch" }}>
-          <div className="flex items-center gap-2.5">
-            {isMounted ? (
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-              >
-                <SortableContext
-                  items={localPlans.map(p => p.id)}
-                  strategy={horizontalListSortingStrategy}
-                >
-                  {localPlans.map((plan) => (
-                    <SortablePlanTab
-                      key={plan.id}
-                      id={plan.id}
-                      title={plan.title}
-                      completionRate={plan.completionRate}
-                      isActive={plan.id === activePlanId}
-                      onClick={() => switchPlan(plan.id)}
-                    />
-                  ))}
-                </SortableContext>
-              </DndContext>
-            ) : (
-              localPlans.map((plan) => (
+  const planTabs = (
+    <div
+      className={
+        isSidebarLayout
+          ? "w-full"
+          : "w-full overflow-x-auto pb-1"
+      }
+      style={isSidebarLayout ? undefined : { WebkitOverflowScrolling: "touch" }}
+    >
+      <div className={isSidebarLayout ? "flex flex-col gap-2" : "flex items-center gap-2.5"}>
+        {isMounted ? (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={localPlans.map((p) => p.id)}
+              strategy={
+                isSidebarLayout ? verticalListSortingStrategy : horizontalListSortingStrategy
+              }
+            >
+              {localPlans.map((plan) => (
                 <SortablePlanTab
                   key={plan.id}
                   id={plan.id}
@@ -258,34 +292,105 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
                   completionRate={plan.completionRate}
                   isActive={plan.id === activePlanId}
                   onClick={() => switchPlan(plan.id)}
+                  orientation={planOrientation}
                 />
-              ))
-            )}
-          <Link
-            href="/plans/new"
-            className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-accent transition-colors whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            {tCommon("new")}
-          </Link>
-          </div>
-        </div>
-
-        {/* Plan description */}
-        {activePlan?.description && (
-          <p className="text-sm text-muted-foreground px-1">{activePlan.description}</p>
+              ))}
+            </SortableContext>
+          </DndContext>
+        ) : (
+          localPlans.map((plan) => (
+            <SortablePlanTab
+              key={plan.id}
+              id={plan.id}
+              title={plan.title}
+              completionRate={plan.completionRate}
+              isActive={plan.id === activePlanId}
+              onClick={() => switchPlan(plan.id)}
+              orientation={planOrientation}
+            />
+          ))
         )}
+        <Link
+          href="/plans/new"
+          className={
+            isSidebarLayout
+              ? "flex w-full items-center justify-center gap-1 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              : "flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground whitespace-nowrap shrink-0"
+          }
+        >
+          <Plus className="h-4 w-4" />
+          {tCommon("new")}
+        </Link>
+      </div>
+    </div>
+  );
 
-        {/* Active plan actions + progress */}
-        {activePlanSummary && activePlanId && (
-          <div className="flex items-center gap-2 sm:gap-3">
+  const workspaceControls = localPlans.length > 0 && (
+    <Card className={isSidebarLayout ? "space-y-4 p-4" : "flex flex-col gap-4 border-0 bg-transparent shadow-none"}>
+      {planTabs}
+      {activePlan?.description && (
+        <p className={isSidebarLayout ? "text-sm text-muted-foreground" : "px-1 text-sm text-muted-foreground"}>
+          {activePlan.description}
+        </p>
+      )}
+      {activePlanSummary && activePlanId && (
+        isSidebarLayout ? (
+          <div className="space-y-4">
+            {(streak > 0 || streakPending) && (
+              <div
+                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition-all ${
+                  streakPending ? "bg-muted border-border" : "bg-orange-50 border-orange-200"
+                }`}
+              >
+                <Flame
+                  className={`h-4 w-4 transition-colors ${
+                    streakPending ? "text-muted-foreground" : "text-orange-500"
+                  }`}
+                />
+                <span
+                  className={`text-sm font-semibold transition-colors ${
+                    streakPending ? "text-muted-foreground" : "text-orange-700"
+                  }`}
+                >
+                  {tTask("streak", { count: streak })}
+                </span>
+              </div>
+            )}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{t("tasksCompleted", { completed: activePlanSummary.completedTasks, total: activePlanSummary.totalTasks })}</span>
+                <span>{activePlanSummary.completionRate}%</span>
+              </div>
+              <Progress value={activePlanSummary.completionRate} className="h-2" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" size="sm" onClick={() => setEditOpen(true)} className="h-9">
+                <Pencil className="h-4 w-4 mr-1.5" />
+                {tCommon("edit")}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDeleteAlertOpen(true)}
+                disabled={isDeleting}
+                className="h-9 text-destructive hover:text-destructive"
+              >
+                {isDeleting ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                ) : (
+                  <Trash2 className="h-4 w-4 mr-1.5" />
+                )}
+                {tCommon("delete")}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
               {(streak > 0 || streakPending) && (
                 <div
                   className={`hidden sm:flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-full border transition-all ${
-                    streakPending
-                      ? "bg-muted border-border"
-                      : "bg-orange-50 border-orange-200"
+                    streakPending ? "bg-muted border-border" : "bg-orange-50 border-orange-200"
                   }`}
                 >
                   <Flame
@@ -307,69 +412,84 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
                 {activePlanSummary.completedTasks}/{activePlanSummary.totalTasks}
               </span>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setEditOpen(true)}
-              className="h-8 w-8 p-0 sm:h-9 sm:w-auto sm:px-3"
-            >
-              <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4 sm:mr-1.5" />
-              <span className="hidden sm:inline">{tCommon("edit")}</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setDeleteAlertOpen(true)}
-              disabled={isDeleting}
-              className="h-8 w-8 p-0 sm:h-9 sm:w-auto sm:px-3 text-destructive hover:text-destructive"
-            >
-              {isDeleting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin sm:h-4 sm:w-4 sm:mr-1.5" />
-              ) : (
-                <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 sm:mr-1.5" />
-              )}
-              <span className="hidden sm:inline">{tCommon("delete")}</span>
-            </Button>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setEditOpen(true)}
+                className="h-8 w-8 p-0 sm:h-9 sm:w-auto sm:px-3"
+              >
+                <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4 sm:mr-1.5" />
+                <span className="hidden sm:inline">{tCommon("edit")}</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDeleteAlertOpen(true)}
+                disabled={isDeleting}
+                className="h-8 w-8 p-0 sm:h-9 sm:w-auto sm:px-3 text-destructive hover:text-destructive"
+              >
+                {isDeleting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin sm:h-4 sm:w-4 sm:mr-1.5" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 sm:mr-1.5" />
+                )}
+                <span className="hidden sm:inline">{tCommon("delete")}</span>
+              </Button>
+            </div>
           </div>
-        )}
-      </div>
-
-      {/* Plan content */}
-      {isLoading && (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        )
       )}
-
-      {!isLoading && activePlan && activePlanId && (
-        <PlanDashboard
-          planId={activePlanId}
-          planTitle={activePlan.title}
-          planDescription={activePlan.description}
-          pastSummaries={activePlan.pastSummaries}
-          todayTasks={activePlan.todayTasks}
-          futureTasks={activePlan.futureTasks}
-          futureRemainingDates={activePlan.futureRemainingDates}
-          hasMore={activePlan.hasMore}
-          longtermCompletionsMap={activePlan.longtermCompletionsMap}
-          onRefresh={refreshPlan}
+      {activePlan && activePlanId && (
+        <PlanDashboardActionsBar
+          className={actionsBarClassName}
+          variant={isSidebarLayout ? "sidebar" : "default"}
         />
       )}
+    </Card>
+  );
 
-      {!isLoading && !activePlan && (
-        <div className="text-center py-12">
-          <p className="text-muted-foreground mb-4">{t("noPlan")}</p>
-          <Button asChild>
-            <Link href="/plans/new">
-              <Plus className="h-4 w-4 mr-2" />
-              {t("createPlan")}
-            </Link>
-          </Button>
+  return activePlan && activePlanId ? (
+    <PlanDashboardActionsProvider
+      key={activePlanId}
+      planId={activePlanId}
+      planTitle={activePlan.title}
+      pastSummaries={activePlan.pastSummaries}
+      todayTasks={activePlan.todayTasks}
+      futureTasks={activePlan.futureTasks}
+      futureRemainingDates={activePlan.futureRemainingDates}
+      onRefresh={refreshPlan}
+    >
+      <div
+        className={
+          isSidebarLayout
+            ? "space-y-6 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0"
+            : "space-y-6"
+        }
+      >
+        {workspaceControls && <div className={workspacePaneClassName}>{workspaceControls}</div>}
+
+        <div className="min-w-0">
+          {isLoading && (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          )}
+
+          {!isLoading && (
+            <PlanDashboard
+              planId={activePlanId}
+              pastSummaries={activePlan.pastSummaries}
+              todayTasks={activePlan.todayTasks}
+              futureTasks={activePlan.futureTasks}
+              futureRemainingDates={activePlan.futureRemainingDates}
+              hasMore={activePlan.hasMore}
+              longtermCompletionsMap={activePlan.longtermCompletionsMap}
+              onRefresh={refreshPlan}
+            />
+          )}
         </div>
-      )}
 
-      {/* Edit dialog */}
-      {activePlan && activePlanId && (
         <PlanEditDialog
           planId={activePlanId}
           currentTitle={activePlan.title}
@@ -377,28 +497,55 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
           open={editOpen}
           onOpenChange={setEditOpen}
         />
-      )}
 
-      {/* Delete plan alert */}
-      <AlertDialog open={deleteAlertOpen} onOpenChange={setDeleteAlertOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("deleteConfirm")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("deleteConfirmDesc")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeletePlan}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {tCommon("delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <AlertDialog open={deleteAlertOpen} onOpenChange={setDeleteAlertOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("deleteConfirm")}</AlertDialogTitle>
+              <AlertDialogDescription>{t("deleteConfirmDesc")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleDeletePlan}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                {tCommon("delete")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </PlanDashboardActionsProvider>
+  ) : (
+    <div
+      className={
+        isSidebarLayout
+          ? "space-y-6 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0"
+          : "space-y-6"
+      }
+    >
+      {workspaceControls && <div className={workspacePaneClassName}>{workspaceControls}</div>}
+
+      <div className="min-w-0">
+        {isLoading && (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        )}
+
+        {!isLoading && !activePlan && (
+          <div className="text-center py-12">
+            <p className="text-muted-foreground mb-4">{t("noPlan")}</p>
+            <Button asChild>
+              <Link href="/plans/new">
+                <Plus className="h-4 w-4 mr-2" />
+                {t("createPlan")}
+              </Link>
+            </Button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

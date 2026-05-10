@@ -91,7 +91,10 @@
     "pastAll": "全部",
     "past5Days": "5天",
     "past10Days": "10天",
-    "past30Days": "30天"
+    "past30Days": "30天",
+    "layout": "布局",
+    "layoutTop": "顶部栏",
+    "layoutSidebar": "侧边栏"
   },
   "import": {
     "title": "导入任务",

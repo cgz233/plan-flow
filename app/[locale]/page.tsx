@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { ListTodo, Plus } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { getTranslations } from "next-intl/server";
+import { resolveWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } from "@/lib/workspace-layout";
 
 export default async function HomePage({
   params,
@@ -133,6 +135,9 @@ export default async function HomePage({
   }
 
   const plans = await getPlans();
+  const cookieStore = await cookies();
+  const layoutCookie = cookieStore.get(WORKSPACE_LAYOUT_STORAGE_KEY)?.value;
+  const initialLayout = resolveWorkspaceLayout(layoutCookie);
 
   if (plans.length === 0) {
     return (
@@ -167,7 +172,7 @@ export default async function HomePage({
 
   return (
     <Suspense>
-      <PlanWorkspace plans={plans} initialPlan={planDetail} />
+      <PlanWorkspace plans={plans} initialPlan={planDetail} initialLayout={initialLayout} />
     </Suspense>
   );
 }
