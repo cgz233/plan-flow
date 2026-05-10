@@ -188,14 +188,11 @@
   "theme": {
     "switchTheme": "Switch Theme",
     "default": "Default",
-    "slate": "Slate",
-    "stone": "Stone",
-    "ocean": "Ocean",
-    "emerald": "Emerald",
-    "rose": "Rose",
-    "violet": "Violet",
-    "amber": "Amber",
-    "midnight": "Midnight"
+    "ocean": "Ocean Blue",
+    "lavender": "Lavender Purple",
+    "pine": "Pine Green",
+    "cherry": "Cherry Pink",
+    "amber": "Amber Orange"
   },
   "footer": {
     "copyright": "© {year} GeekZero. All rights reserved.",

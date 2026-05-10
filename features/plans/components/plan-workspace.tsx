@@ -104,8 +104,12 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
 
   if (initialPlan !== prevInitialPlan) {
     setPrevInitialPlan(initialPlan);
-    if (initialPlan && initialPlan.id === activePlanId) {
+    if (initialPlan) {
       setActivePlan(initialPlan);
+      setActivePlanId(initialPlan.id);
+    } else {
+      setActivePlan(null);
+      setActivePlanId(null);
     }
   }
 

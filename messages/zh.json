@@ -187,15 +187,12 @@
   },
   "theme": {
     "switchTheme": "切换主题",
-    "default": "默认",
-    "slate": "板岩灰",
-    "stone": "原石灰",
+    "default": "极简黑白",
     "ocean": "海洋蓝",
-    "emerald": "翡翠绿",
-    "rose": "玫瑰红",
-    "violet": "梦幻紫",
-    "amber": "琥珀橙",
-    "midnight": "午夜暗黑"
+    "lavender": "罗勒紫",
+    "pine": "青松绿",
+    "cherry": "樱花粉",
+    "amber": "落日橙"
   },
   "footer": {
     "copyright": "© {year} GeekZero. All rights reserved.",

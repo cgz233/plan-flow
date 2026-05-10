@@ -8,6 +8,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { UserNav } from "@/components/layout/user-nav";
 import { LocaleSwitch } from "@/components/layout/locale-switch";
 import { ThemeSwitch } from "@/components/layout/theme-switch";
+import { HomeLink } from "@/components/layout/home-link";
 import Link from "next/link";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -37,9 +38,7 @@ export default async function LocaleLayout({
         <div className="min-h-screen bg-background">
           <header className="border-b">
             <div className="container mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
-              <Link href={`/${locale}`} className="text-lg font-semibold tracking-tight">
-                PlanFlow
-              </Link>
+              <HomeLink locale={locale} />
               <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                 {user && (
                   <Link
