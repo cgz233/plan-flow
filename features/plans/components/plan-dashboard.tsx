@@ -174,9 +174,9 @@ export function PlanDashboard({
       {/* Past tasks: collapsed summary */}
       {pastSummaries.length > 0 && (
         <div className="select-none border-b border-border/50 pb-3 transition-colors hover:border-border/70">
-          <div className="flex flex-col gap-2 px-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-0">
+          <div className="flex w-full items-center gap-3 overflow-x-auto px-1 pb-1 sm:justify-between sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0">
             <div
-              className="flex flex-1 min-w-0 cursor-pointer items-center gap-1.5"
+              className="flex min-w-fit cursor-pointer items-center gap-1.5 sm:flex-1 sm:min-w-0"
               onClick={() => {
                 if (!pastCollapsed && expandedPastDates.length > 0) {
                   setPastCollapsed(true);
@@ -197,7 +197,7 @@ export function PlanDashboard({
               {pastLoading && <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin text-muted-foreground/60" />}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
+            <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap">
               {[5, 10, 30, "all"].map((f) => (
                 <Button
                   key={f}

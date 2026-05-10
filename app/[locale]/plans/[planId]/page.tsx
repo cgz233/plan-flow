@@ -1,7 +1,7 @@
 import { getPlanSummary, getPlans } from "@/app/actions/plans";
 import { PlanWorkspace } from "@/features/plans/components/plan-workspace";
-import { resolveWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } from "@/lib/workspace-layout";
-import { cookies } from "next/headers";
+import { resolveInitialWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } from "@/lib/workspace-layout";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 interface PlanDetailPageProps {
@@ -17,9 +17,10 @@ export default async function PlanDetailPage({ params }: PlanDetailPageProps) {
   }
 
   const plans = await getPlans();
-  const cookieStore = await cookies();
+  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
   const layoutCookie = cookieStore.get(WORKSPACE_LAYOUT_STORAGE_KEY)?.value;
-  const initialLayout = resolveWorkspaceLayout(layoutCookie);
+  const userAgent = headerStore.get("user-agent");
+  const initialLayout = resolveInitialWorkspaceLayout(layoutCookie, userAgent);
 
   return <PlanWorkspace plans={plans} initialPlan={plan} initialLayout={initialLayout} />;
 }

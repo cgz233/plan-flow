@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button";
 import { ListTodo, Plus } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Suspense } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
-import { resolveWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } from "@/lib/workspace-layout";
+import { resolveInitialWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } from "@/lib/workspace-layout";
 
 export default async function HomePage({
   params,
@@ -135,9 +135,10 @@ export default async function HomePage({
   }
 
   const plans = await getPlans();
-  const cookieStore = await cookies();
+  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
   const layoutCookie = cookieStore.get(WORKSPACE_LAYOUT_STORAGE_KEY)?.value;
-  const initialLayout = resolveWorkspaceLayout(layoutCookie);
+  const userAgent = headerStore.get("user-agent");
+  const initialLayout = resolveInitialWorkspaceLayout(layoutCookie, userAgent);
 
   if (plans.length === 0) {
     return (

@@ -102,10 +102,15 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
   const [streakPending, setStreakPending] = useState(initialPlan?.streakPending ?? false);
   const [localPlans, setLocalPlans] = useState<PlanSummaryTab[]>(plans);
   const [isMounted, setIsMounted] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayout>(initialLayout);
 
   useEffect(() => {
     setIsMounted(true);
+
+    const mediaQuery = window.matchMedia("(max-width: 767px)");
+    const syncViewport = () => setIsMobileViewport(mediaQuery.matches);
+    syncViewport();
 
     const handleWorkspaceLayoutChange = (event: Event) => {
       const layout = (event as CustomEvent<WorkspaceLayout>).detail;
@@ -125,10 +130,12 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
 
     window.addEventListener(WORKSPACE_LAYOUT_CHANGE_EVENT, handleWorkspaceLayoutChange);
     window.addEventListener("storage", handleStorageChange);
+    mediaQuery.addEventListener("change", syncViewport);
 
     return () => {
       window.removeEventListener(WORKSPACE_LAYOUT_CHANGE_EVENT, handleWorkspaceLayoutChange);
       window.removeEventListener("storage", handleStorageChange);
+      mediaQuery.removeEventListener("change", syncViewport);
     };
   }, []);
 
@@ -253,7 +260,8 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
   };
 
   const activePlanSummary = localPlans.find((p) => p.id === activePlanId);
-  const isSidebarLayout = workspaceLayout === "sidebar";
+  const effectiveWorkspaceLayout = isMobileViewport ? "top" : workspaceLayout;
+  const isSidebarLayout = effectiveWorkspaceLayout === "sidebar";
   const planOrientation = isSidebarLayout ? "vertical" : "horizontal";
   const workspacePaneClassName = isSidebarLayout
     ? "space-y-4 lg:sticky lg:top-4 lg:self-start"
@@ -385,34 +393,41 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
             </div>
           </div>
         ) : (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-            <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
-              {(streak > 0 || streakPending) && (
-                <div
-                  className={`hidden sm:flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-full border transition-all ${
-                    streakPending ? "bg-muted border-border" : "bg-orange-50 border-orange-200"
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {(streak > 0 || streakPending) && (
+              <div
+                className={`flex items-center gap-1 shrink-0 rounded-full border px-2 py-1 transition-all ${
+                  streakPending ? "bg-muted border-border" : "bg-orange-50 border-orange-200"
+                }`}
+              >
+                <Flame
+                  className={`h-3.5 w-3.5 transition-colors ${
+                    streakPending ? "text-muted-foreground" : "text-orange-500"
+                  }`}
+                />
+                <span
+                  className={`text-xs font-semibold transition-colors sm:hidden ${
+                    streakPending ? "text-muted-foreground" : "text-orange-700"
                   }`}
                 >
-                  <Flame
-                    className={`h-4 w-4 transition-colors ${
-                      streakPending ? "text-muted-foreground" : "text-orange-500"
-                    }`}
-                  />
-                  <span
-                    className={`text-sm font-semibold transition-colors ${
-                      streakPending ? "text-muted-foreground" : "text-orange-700"
-                    }`}
-                  >
-                    {tTask("streak", { count: streak })}
-                  </span>
-                </div>
-              )}
-              <Progress value={activePlanSummary.completionRate} className="h-2 flex-1" />
-              <span className="text-xs text-muted-foreground shrink-0">
+                  {streak}
+                </span>
+                <span
+                  className={`hidden text-sm font-semibold transition-colors sm:inline ${
+                    streakPending ? "text-muted-foreground" : "text-orange-700"
+                  }`}
+                >
+                  {tTask("streak", { count: streak })}
+                </span>
+              </div>
+            )}
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <Progress value={activePlanSummary.completionRate} className="h-2 min-w-0 flex-1" />
+              <span className="shrink-0 text-[11px] text-muted-foreground sm:text-xs">
                 {activePlanSummary.completedTasks}/{activePlanSummary.totalTasks}
               </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
               <Button
                 variant="outline"
                 size="sm"
