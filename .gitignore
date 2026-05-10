@@ -13,6 +13,9 @@
 /.next/
 /out/
 
+# logs
+logs/
+
 # production
 /build
 
