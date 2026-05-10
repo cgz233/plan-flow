@@ -382,15 +382,27 @@ export async function getPlanSummary(planId: string) {
     currentDate = subDays(currentDate, 1);
   }
 
+  // Find oldest daily task date for loop termination
+  let oldestDailyDateStr = todayStr;
+  for (const date of tasksByDate.keys()) {
+    if (date < oldestDailyDateStr) {
+      oldestDailyDateStr = date;
+    }
+  }
+
+  const safetyLimitDate = subDays(new Date(), 365);
+  const safetyLimitStr = format(safetyLimitDate, "yyyy-MM-dd");
+
   while (true) {
     const dateStr = format(currentDate, "yyyy-MM-dd");
+
+    // Safety: break if we go before the earliest task or the 1-year safety limit
+    if (dateStr < oldestDailyDateStr || dateStr < safetyLimitStr) break;
+
     const dateTasks = tasksByDate.get(dateStr)?.filter((t) => t.taskType === "daily");
 
     if (!dateTasks || dateTasks.length === 0) {
       currentDate = subDays(currentDate, 1);
-      if (streak === 0 && format(currentDate, "yyyy-MM-dd") < format(subDays(new Date(), 365), "yyyy-MM-dd")) {
-        break;
-      }
       continue;
     }
 

@@ -497,11 +497,14 @@ export async function getStreak(planId: string) {
     currentDate = subDays(currentDate, 1);
   }
 
+  const safetyLimitDate = subDays(new Date(), 365);
+  const safetyLimitStr = format(safetyLimitDate, "yyyy-MM-dd");
+
   // eslint-disable-next-line no-constant-condition
   while (true) {
     const dateStr = format(currentDate, "yyyy-MM-dd");
 
-    if (dateStr < oldestDateStr) {
+    if (dateStr < oldestDateStr || dateStr < safetyLimitStr) {
       break;
     }
 
@@ -510,10 +513,6 @@ export async function getStreak(planId: string) {
     // No daily tasks on this date — skip without breaking streak (rest day)
     if (!dayTasks) {
       currentDate = subDays(currentDate, 1);
-      // Safety guard: stop looking back more than 365 days
-      if (streak === 0 && format(currentDate, "yyyy-MM-dd") < format(subDays(new Date(), 365), "yyyy-MM-dd")) {
-        break;
-      }
       continue;
     }
 
