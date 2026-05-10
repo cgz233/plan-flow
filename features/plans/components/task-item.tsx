@@ -32,8 +32,8 @@ interface TaskItemProps {
   longtermDailyNote?: string | null;
   longtermDate?: string;
   dragProps?: {
-    attributes: Record<string, any>;
-    listeners: Record<string, any>;
+    attributes: Record<string, any> | undefined;
+    listeners: Record<string, any> | undefined;
     setActivatorNodeRef: (node: HTMLElement | null) => void;
   };
 }
