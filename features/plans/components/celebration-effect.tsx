@@ -66,11 +66,11 @@ export function CelebrationEffect() {
       <div className="absolute inset-0 bg-green-400/5 animate-pulse" />
 
       {/* Toast notification - slides in from top */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 animate-slide-down">
-        <div className="flex items-center gap-2.5 bg-white shadow-lg shadow-black/10 border border-green-200 rounded-full px-5 py-2.5">
-          <span className="text-lg">✨</span>
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 animate-slide-down w-max max-w-[calc(100vw-2rem)]">
+        <div className="flex items-center gap-2 bg-white shadow-lg shadow-black/10 border border-green-200 rounded-full px-4 py-2.5 whitespace-nowrap">
+          <span className="text-base">✨</span>
           <span className="text-sm font-semibold text-green-700">{t("allCompleted")}</span>
-          <span className="text-lg">✨</span>
+          <span className="text-base">✨</span>
         </div>
       </div>
     </div>

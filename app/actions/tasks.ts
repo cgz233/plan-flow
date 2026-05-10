@@ -482,28 +482,35 @@ export async function getStreak(planId: string) {
 
   // Calculate streak: start from today, go backwards
   let streak = 0;
-  let currentDate = new Date();
-  const todayStr = format(currentDate, "yyyy-MM-dd");
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const todayTasks = tasksByDate.get(todayStr);
 
-  // If today has no daily tasks, start from yesterday
-  if (!tasksByDate.has(todayStr)) {
+  // Determine if today is "pending" (has tasks but not all done)
+  const todayPending = !!todayTasks && !todayTasks.every((t) => t.isCompleted);
+
+  // Determine starting date:
+  // - today fully completed → start from today
+  // - today has tasks but not done (pending) → start from yesterday to compute base streak
+  // - today has no tasks → start from yesterday (rest day, no break)
+  let currentDate = new Date();
+  if (!todayTasks || todayPending) {
     currentDate = subDays(currentDate, 1);
   }
 
   // eslint-disable-next-line no-constant-condition
   while (true) {
     const dateStr = format(currentDate, "yyyy-MM-dd");
-    
-    // Prevent infinite loop if streak > 0 and no more tasks exist in the past
+
     if (dateStr < oldestDateStr) {
       break;
     }
 
     const dayTasks = tasksByDate.get(dateStr);
 
-    // No daily tasks on this date — skip without breaking streak
+    // No daily tasks on this date — skip without breaking streak (rest day)
     if (!dayTasks) {
       currentDate = subDays(currentDate, 1);
+      // Safety guard: stop looking back more than 365 days
       if (streak === 0 && format(currentDate, "yyyy-MM-dd") < format(subDays(new Date(), 365), "yyyy-MM-dd")) {
         break;
       }
@@ -515,6 +522,7 @@ export async function getStreak(planId: string) {
       streak++;
       currentDate = subDays(currentDate, 1);
     } else {
+      // Incomplete day in the past → streak ends here
       break;
     }
 
@@ -523,6 +531,7 @@ export async function getStreak(planId: string) {
 
   return {
     streak,
+    streakPending: todayPending,
     lastCompletedDate: streak > 0 ? format(subDays(new Date(), streak > 0 ? streak - 1 : 0), "yyyy-MM-dd") : null,
   };
 }

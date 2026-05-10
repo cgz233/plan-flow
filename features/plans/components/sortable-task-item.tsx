@@ -19,6 +19,7 @@ export function SortableTaskItem(props: SortableTaskItemProps) {
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
@@ -36,10 +37,12 @@ export function SortableTaskItem(props: SortableTaskItemProps) {
       ref={setNodeRef}
       style={style}
       {...attributes}
-      {...listeners}
       className={`relative ${isDragging ? "z-10" : ""}`}
     >
-      <TaskItem {...props} />
+      <TaskItem 
+        {...props} 
+        dragProps={{ attributes, listeners, setActivatorNodeRef }} 
+      />
     </div>
   );
 }

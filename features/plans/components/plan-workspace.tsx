@@ -88,6 +88,7 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
   const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [streakPending, setStreakPending] = useState(false);
   const [localPlans, setLocalPlans] = useState<PlanSummaryTab[]>(plans);
   const [isMounted, setIsMounted] = useState(false);
 
@@ -152,8 +153,10 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
     try {
       const result = await getStreak(planId);
       setStreak(result.streak);
+      setStreakPending(result.streakPending ?? false);
     } catch {
       setStreak(0);
+      setStreakPending(false);
     }
   }, []);
 
@@ -301,10 +304,26 @@ export function PlanWorkspace({ plans, initialPlan }: PlanWorkspaceProps) {
         {activePlanSummary && activePlanId && (
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
-              {streak > 0 && (
-                <div className="hidden sm:flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200">
-                  <Flame className="h-4 w-4 text-orange-500" />
-                  <span className="text-sm font-semibold text-orange-700">{tTask("streak", { count: streak })}</span>
+              {(streak > 0 || streakPending) && (
+                <div
+                  className={`hidden sm:flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-full border transition-all ${
+                    streakPending
+                      ? "bg-muted border-border"
+                      : "bg-orange-50 border-orange-200"
+                  }`}
+                >
+                  <Flame
+                    className={`h-4 w-4 transition-colors ${
+                      streakPending ? "text-muted-foreground" : "text-orange-500"
+                    }`}
+                  />
+                  <span
+                    className={`text-sm font-semibold transition-colors ${
+                      streakPending ? "text-muted-foreground" : "text-orange-700"
+                    }`}
+                  >
+                    {tTask("streak", { count: streak })}
+                  </span>
                 </div>
               )}
               <Progress value={activePlanSummary.completionRate} className="h-2 flex-1" />
