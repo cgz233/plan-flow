@@ -87,7 +87,11 @@
     "loadMore": "Load more",
     "loadingTasks": "Loading...",
     "pastTotal": "{total} tasks",
-    "expandPast": "Click to expand"
+    "expandPast": "Click to expand",
+    "pastAll": "All",
+    "past5Days": "5D",
+    "past10Days": "10D",
+    "past30Days": "30D"
   },
   "import": {
     "title": "Bulk Import Tasks",

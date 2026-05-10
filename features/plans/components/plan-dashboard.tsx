@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Plus, FileSpreadsheet, Download, ChevronDown, ChevronRight, Loader2, ArrowRight, ArrowLeft } from "lucide-react";
-import { getTasksByDateRange } from "@/app/actions/plans";
+import { getTasksByDateRange, getAllTasksForExport } from "@/app/actions/plans";
 import { postponeTasks, advanceTasks } from "@/app/actions/tasks";
 import { toast } from "sonner";
 import {
@@ -73,10 +73,12 @@ export function PlanDashboard({
   const [advanceOpen, setAdvanceOpen] = useState(false);
   const [advancing, setAdvancing] = useState(false);
   const [addTaskDate, setAddTaskDate] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   // Past expanded: loaded day groups
   const [pastLoading, setPastLoading] = useState(false);
   const [expandedPastDates, setExpandedPastDates] = useState<LoadedDateGroup[]>([]);
+  const [pastFilter, setPastFilter] = useState<number | "all">(5);
 
   // Future infinite scroll state
   const [futureLoadedDates, setFutureLoadedDates] = useState<string[]>(futureRemainingDates);
@@ -116,18 +118,26 @@ export function PlanDashboard({
   const futureGrouped = groupByDate(futureTasks);
   const futureDates = Array.from(futureGrouped.keys()).sort();
 
-  // Handle expand past tasks: load all past dates at once
-  const handleExpandPast = useCallback(async () => {
-    if (expandedPastDates.length > 0) {
-      setPastCollapsed(!pastCollapsed);
+  // Handle expand past tasks: load filtered past dates
+  const handleExpandPast = useCallback(async (filter?: number | "all") => {
+    const activeFilter = filter ?? pastFilter;
+    if (expandedPastDates.length > 0 && activeFilter === pastFilter && !pastCollapsed) {
+      setPastCollapsed(true);
       return;
     }
+    
     if (pastSummaries.length === 0) return;
 
     setPastLoading(true);
     try {
-      const oldestDate = pastSummaries[0].date;
-      const newestDate = pastSummaries[pastSummaries.length - 1].date;
+      let filteredSummaries = pastSummaries;
+      if (activeFilter !== "all") {
+        // pastSummaries is oldest first, so slice(-activeFilter) gets the most recent X days
+        filteredSummaries = pastSummaries.slice(-activeFilter);
+      }
+
+      const oldestDate = filteredSummaries[0].date;
+      const newestDate = filteredSummaries[filteredSummaries.length - 1].date;
       const result = await getTasksByDateRange(planId, oldestDate, newestDate);
       if (result) {
         setExpandedPastDates(result);
@@ -138,7 +148,7 @@ export function PlanDashboard({
     } finally {
       setPastLoading(false);
     }
-  }, [pastSummaries, expandedPastDates, pastCollapsed, planId]);
+  }, [pastSummaries, expandedPastDates.length, pastCollapsed, planId, pastFilter]);
 
   // Load more future tasks
   const loadMoreFuture = useCallback(async () => {
@@ -193,27 +203,40 @@ export function PlanDashboard({
     ...futureLoadedGroups.flatMap((g) => g.tasks),
   ];
 
-  const handleExport = () => {
-    if (allTasksForExport.length === 0) return;
-    const data = allTasksForExport
-      .sort((a, b) => a.planDate.localeCompare(b.planDate) || a.sortOrder - b.sortOrder)
-      .map((t) => ({
-        "日期": t.planDate,
-        "任务标题": t.title,
-        "备注": t.note || "",
-        "进度": `${t.progress}%`,
-        "是否完成": t.isCompleted ? "是" : "否",
-        "完成时间": t.completedAt ? format(new Date(t.completedAt), "yyyy-MM-dd HH:mm") : "",
-        "创建时间": t.createdAt ? format(new Date(t.createdAt), "yyyy-MM-dd HH:mm") : "",
-      }));
-    const ws = XLSX.utils.json_to_sheet(data);
-    ws["!cols"] = [
-      { wch: 12 }, { wch: 25 }, { wch: 30 }, { wch: 8 },
-      { wch: 8 }, { wch: 18 }, { wch: 18 },
-    ];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "任务列表");
-    XLSX.writeFile(wb, `${planTitle || "PlanFlow"}_任务导出.xlsx`);
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const tasks = await getAllTasksForExport(planId);
+      if (!tasks || tasks.length === 0) {
+        toast.info(tCommon("exportEmpty")); // We might need to add this key or just use fallback
+        return;
+      }
+
+      const data = tasks
+        .map((t) => ({
+          "日期": t.planDate,
+          "任务类型": t.taskType === "daily" ? tTask("dailyTask") : tTask("longtermTask"),
+          "任务标题": t.title,
+          "备注": t.note || "",
+          "进度": `${t.progress}%`,
+          "是否完成": t.isCompleted ? "是" : "否",
+          "完成时间": t.completedAt ? format(new Date(t.completedAt), "yyyy-MM-dd HH:mm") : "",
+          "创建时间": t.createdAt ? format(new Date(t.createdAt), "yyyy-MM-dd HH:mm") : "",
+        }));
+      const ws = XLSX.utils.json_to_sheet(data);
+      ws["!cols"] = [
+        { wch: 12 }, { wch: 12 }, { wch: 25 }, { wch: 30 }, { wch: 8 },
+        { wch: 8 }, { wch: 18 }, { wch: 18 },
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "任务列表");
+      XLSX.writeFile(wb, `${planTitle || "PlanFlow"}_全部任务导出.xlsx`);
+    } catch (err) {
+      console.error(err);
+      toast.error(tCommon("delete")); // Generic error fallback
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handlePostpone = async () => {
@@ -271,8 +294,8 @@ export function PlanDashboard({
     <div className="space-y-6">
       {/* Action buttons */}
       <div className="flex justify-end gap-1.5 sm:gap-2 flex-wrap">
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={allTasksForExport.length === 0} className="h-8 px-2 sm:px-3">
-          <Download className="h-3.5 w-3.5 sm:mr-1.5" />
+        <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting} className="h-8 px-2 sm:px-3">
+          {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin sm:mr-1.5" /> : <Download className="h-3.5 w-3.5 sm:mr-1.5" />}
           <span className="hidden sm:inline">{tCommon("export")}</span>
         </Button>
         <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="h-8 px-2 sm:px-3">
@@ -299,17 +322,21 @@ export function PlanDashboard({
       {/* Past tasks: collapsed summary */}
       {pastSummaries.length > 0 && (
         <Card
-          className="cursor-pointer select-none hover:shadow-sm transition-shadow"
-          onClick={() => {
-            if (!pastCollapsed && expandedPastDates.length > 0) {
-              setPastCollapsed(true);
-            } else {
-              handleExpandPast();
-            }
-          }}
+          className="select-none hover:shadow-sm transition-shadow"
         >
-          <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-4">
-            <div className="flex items-center gap-2">
+          <div 
+            className="flex flex-col sm:flex-row sm:items-center justify-between px-4 py-3 sm:px-5 sm:py-3 gap-3"
+          >
+            <div 
+              className="flex items-center gap-2 cursor-pointer flex-1"
+              onClick={() => {
+                if (!pastCollapsed && expandedPastDates.length > 0) {
+                  setPastCollapsed(true);
+                } else {
+                  handleExpandPast();
+                }
+              }}
+            >
               {pastCollapsed ? (
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
               ) : (
@@ -321,7 +348,26 @@ export function PlanDashboard({
               </Badge>
               {pastLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground ml-1" />}
             </div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+
+            <div className="flex items-center gap-1.5 self-end sm:self-auto">
+              {[5, 10, 30, "all"].map((f) => (
+                <Button
+                  key={f}
+                  variant={pastFilter === f ? "default" : "outline"}
+                  size="sm"
+                  className="h-7 px-2.5 text-[10px] sm:text-xs font-normal"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPastFilter(f as number | "all");
+                    handleExpandPast(f as number | "all");
+                  }}
+                >
+                  {f === "all" ? t("pastAll") : t(`past${f}Days`)}
+                </Button>
+              ))}
+            </div>
+            
+            <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground ml-2">
               <span>{t("tasksCompleted", { completed: pastCompletedTasks, total: pastTotalTasks })}</span>
             </div>
           </div>

@@ -548,3 +548,24 @@ export async function getTasksByDateRange(planId: string, startDate: string, end
 
   return result;
 }
+
+export async function getAllTasksForExport(planId: string) {
+  const user = await requireUser();
+
+  // Verify ownership
+  const plan = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.id, planId), eq(plans.userId, user.id)))
+    .limit(1);
+
+  if (plan.length === 0) return null;
+
+  const tasks = await db
+    .select()
+    .from(planTasks)
+    .where(eq(planTasks.planId, planId))
+    .orderBy(planTasks.planDate, planTasks.sortOrder);
+
+  return tasks;
+}

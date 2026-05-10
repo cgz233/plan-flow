@@ -87,7 +87,11 @@
     "loadMore": "加载更多",
     "loadingTasks": "加载中...",
     "pastTotal": "{total} 条任务",
-    "expandPast": "点击展开查看"
+    "expandPast": "点击展开查看",
+    "pastAll": "全部",
+    "past5Days": "5天",
+    "past10Days": "10天",
+    "past30Days": "30天"
   },
   "import": {
     "title": "导入任务",
