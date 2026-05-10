@@ -228,48 +228,52 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             </div>
           )}
 
-          {!showNoteInput && !isFutureDate && (
-            <Button
-              variant={optimisticLongtermDone ? "outline" : "default"}
-              size="sm"
-              onClick={() => {
-                if (optimisticLongtermDone) {
-                  handleLongtermUncomplete();
-                } else {
-                  setShowNoteInput(true);
-                }
-              }}
-              disabled={isLoading}
-              className="h-9 shrink-0"
-            >
-              {isLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="h-4 w-4 mr-1" />
-              )}
-              <span className="text-sm">{optimisticLongtermDone ? t("uncomplete") : t("completeToday")}</span>
-            </Button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0 ml-2">
+            {!showNoteInput && !isFutureDate && (
+              <Button
+                variant={optimisticLongtermDone ? "outline" : "default"}
+                size="sm"
+                onClick={() => {
+                  if (optimisticLongtermDone) {
+                    handleLongtermUncomplete();
+                  } else {
+                    setShowNoteInput(true);
+                  }
+                }}
+                disabled={isLoading}
+                className="h-8 px-3 shadow-sm transition-all"
+              >
+                {isLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Check className="h-3.5 w-3.5 mr-1.5" />
+                )}
+                <span className="text-xs font-medium">{optimisticLongtermDone ? t("uncomplete") : t("completeToday")}</span>
+              </Button>
+            )}
 
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setEditOpen(true)}
-            disabled={isLoading}
-            className="h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground"
-          >
-            <Pencil className="h-4 w-4" />
-          </Button>
+            <div className="flex items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setEditOpen(true)}
+                disabled={isLoading}
+                className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-60 hover:opacity-100"
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setDeleteAlertOpen(true)}
-            disabled={isLoading}
-            className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setDeleteAlertOpen(true)}
+                disabled={isLoading}
+                className="h-8 w-8 text-muted-foreground hover:text-destructive opacity-60 hover:opacity-100"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
         </div>
 
         {/* Mobile layout */}
@@ -358,36 +362,38 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
                   }
                 }}
                 disabled={isLoading}
-                className="h-9 flex-1"
+                className="h-8 flex-1 shadow-sm"
               >
                 {isLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Check className="h-4 w-4 mr-1" />
+                  <Check className="h-4 w-4 mr-1.5" />
                 )}
-                <span className="text-xs">{optimisticLongtermDone ? t("uncomplete") : t("completeToday")}</span>
+                <span className="text-xs font-medium">{optimisticLongtermDone ? t("uncomplete") : t("completeToday")}</span>
               </Button>
             )}
 
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setEditOpen(true)}
-              disabled={isLoading}
-              className="h-9 w-9 text-muted-foreground hover:text-foreground"
-            >
-              <Pencil className="h-4 w-4" />
-            </Button>
+            <div className="flex items-center gap-1 ml-auto">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setEditOpen(true)}
+                disabled={isLoading}
+                className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 hover:opacity-100"
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
 
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setDeleteAlertOpen(true)}
-              disabled={isLoading}
-              className="h-9 w-9 text-muted-foreground hover:text-destructive"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setDeleteAlertOpen(true)}
+                disabled={isLoading}
+                className="h-8 w-8 text-muted-foreground hover:text-destructive opacity-70 hover:opacity-100"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -490,48 +496,50 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           <div className="w-[140px] shrink-0"></div>
         )}
 
-        <div className="flex flex-col items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0 ml-2">
+          <div className="flex flex-col items-center justify-center gap-0.5 mr-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => handleMoveDate("backward")}
+              disabled={isLoading}
+              className="h-4 w-6 text-muted-foreground hover:text-foreground opacity-60 hover:opacity-100 rounded-sm"
+              title={t("moveBackward")}
+            >
+              <ChevronUp className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => handleMoveDate("forward")}
+              disabled={isLoading}
+              className="h-4 w-6 text-muted-foreground hover:text-foreground opacity-60 hover:opacity-100 rounded-sm"
+              title={t("moveForward")}
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => handleMoveDate("backward")}
+            onClick={() => setEditOpen(true)}
             disabled={isLoading}
-            className="h-5 w-7 text-muted-foreground hover:text-foreground"
-            title={t("moveBackward")}
+            className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-60 hover:opacity-100"
           >
-            <ChevronUp className="h-3.5 w-3.5" />
+            <Pencil className="h-4 w-4" />
           </Button>
+
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => handleMoveDate("forward")}
+            onClick={() => setDeleteAlertOpen(true)}
             disabled={isLoading}
-            className="h-5 w-7 text-muted-foreground hover:text-foreground"
-            title={t("moveForward")}
+            className="h-8 w-8 text-muted-foreground hover:text-destructive opacity-60 hover:opacity-100"
           >
-            <ChevronDown className="h-3.5 w-3.5" />
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
-
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setEditOpen(true)}
-          disabled={isLoading}
-          className="h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground"
-        >
-          <Pencil className="h-4 w-4" />
-        </Button>
-
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setDeleteAlertOpen(true)}
-          disabled={isLoading}
-          className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
-        >
-          <Trash2 className="h-4 w-4" />
-        </Button>
       </div>
 
       {/* Mobile layout: stacked */}
@@ -597,27 +605,27 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         )}
 
         {/* Action buttons */}
-        <div className="flex items-center gap-2 px-4 pb-4">
-          <div className="flex flex-col items-center gap-0.5">
+        <div className="flex items-center justify-end gap-1 px-4 pb-4">
+          <div className="flex items-center gap-1 mr-1">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => handleMoveDate("backward")}
               disabled={isLoading}
-              className="h-5 w-7 text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 hover:opacity-100"
               title={t("moveBackward")}
             >
-              <ChevronUp className="h-3.5 w-3.5" />
+              <ChevronUp className="h-4 w-4" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
               onClick={() => handleMoveDate("forward")}
               disabled={isLoading}
-              className="h-5 w-7 text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 hover:opacity-100"
               title={t("moveForward")}
             >
-              <ChevronDown className="h-3.5 w-3.5" />
+              <ChevronDown className="h-4 w-4" />
             </Button>
           </div>
 
@@ -626,17 +634,16 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             size="icon"
             onClick={() => setEditOpen(true)}
             disabled={isLoading}
-            className="h-9 w-9 text-muted-foreground hover:text-foreground"
+            className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 hover:opacity-100"
           >
             <Pencil className="h-4 w-4" />
           </Button>
-
           <Button
             variant="ghost"
             size="icon"
             onClick={() => setDeleteAlertOpen(true)}
             disabled={isLoading}
-            className="h-9 w-9 text-muted-foreground hover:text-destructive"
+            className="h-8 w-8 text-muted-foreground hover:text-destructive opacity-70 hover:opacity-100"
           >
             <Trash2 className="h-4 w-4" />
           </Button>
