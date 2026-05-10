@@ -27,6 +27,7 @@
     "progress": "Progress",
     "addTask": "Add Task",
     "taskTitle": "Task Title",
+    "taskDetails": "Task Details",
     "note": "Note",
     "noteOptional": "Note (optional)",
     "date": "Date",

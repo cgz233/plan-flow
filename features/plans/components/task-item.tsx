@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ProgressSelector } from "./progress-selector";
 import { TaskEditDialog } from "./task-edit-dialog";
+import { TaskViewDialog } from "./task-view-dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { updateTaskProgress, deleteTask, moveTaskDate, completeLongtermTask, uncompleteLongtermTask } from "@/app/actions/tasks";
 import { toast } from "sonner";
 import { Check, Trash2, Loader2, Pencil, ChevronUp, ChevronDown, CalendarClock, X } from "lucide-react";
@@ -47,6 +49,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
   const [optimisticCompleted, setOptimisticCompleted] = useState(task.isCompleted);
   const [optimisticLongtermDone, setOptimisticLongtermDone] = useState(longtermCompletedToday);
   const [editOpen, setEditOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
   const [showNoteInput, setShowNoteInput] = useState(false);
   const [dailyNote, setDailyNote] = useState(longtermDailyNote || "");
@@ -163,8 +166,20 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             {displayIndex}
           </div>
 
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <span className="font-medium truncate">{task.title}</span>
+          <div 
+            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+            onClick={() => setViewOpen(true)}
+          >
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="font-medium truncate">{task.title}</span>
+                </TooltipTrigger>
+                <TooltipContent side="top" align="start" className="max-w-[300px]">
+                  <p className="whitespace-pre-wrap">{task.title}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <Badge variant="outline" className="shrink-0 text-xs gap-1">
               <CalendarClock className="h-3 w-3" />
               {longtermBadgeText}
@@ -180,7 +195,16 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
               </>
             )}
             {task.note && (
-              <span className="text-sm text-muted-foreground truncate">{task.note}</span>
+              <TooltipProvider delayDuration={300}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="text-sm text-muted-foreground truncate">{task.note}</span>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" align="start" className="max-w-[300px]">
+                    <p className="whitespace-pre-wrap">{task.note}</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             )}
           </div>
 
@@ -272,10 +296,28 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             )}
           </div>
 
-          <div className="px-4 pb-3">
-            <p className="font-medium">{task.title}</p>
+          <div className="px-4 pb-3 cursor-pointer" onClick={() => setViewOpen(true)}>
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <p className="font-medium truncate">{task.title}</p>
+                </TooltipTrigger>
+                <TooltipContent side="top" align="start" className="max-w-[280px]">
+                  <p className="whitespace-pre-wrap">{task.title}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             {task.note && (
-              <p className="text-sm text-muted-foreground mt-1 truncate">{task.note}</p>
+              <TooltipProvider delayDuration={300}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <p className="text-sm text-muted-foreground mt-1 truncate">{task.note}</p>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" align="start" className="max-w-[280px]">
+                    <p className="whitespace-pre-wrap">{task.note}</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             )}
             {optimisticLongtermDone && longtermDailyNote && (
               <p className="text-sm text-green-700 bg-green-50 px-2 py-1 rounded mt-1.5">{longtermDailyNote}</p>
@@ -375,6 +417,12 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           onOpenChange={setEditOpen}
           onRefresh={onRefresh}
         />
+
+        <TaskViewDialog
+          task={task}
+          open={viewOpen}
+          onOpenChange={setViewOpen}
+        />
       </>
     );
   }
@@ -393,21 +441,42 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           {displayIndex}
         </div>
 
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <span
-            className={`font-medium truncate ${
-              optimisticCompleted ? "line-through text-muted-foreground" : ""
-            }`}
-          >
-            {task.title}
-          </span>
+        <div 
+          className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+          onClick={() => setViewOpen(true)}
+        >
+          <TooltipProvider delayDuration={300}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  className={`font-medium truncate ${
+                    optimisticCompleted ? "line-through text-muted-foreground" : ""
+                  }`}
+                >
+                  {task.title}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" align="start" className="max-w-[300px]">
+                <p className="whitespace-pre-wrap">{task.title}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           {optimisticCompleted && (
             <Badge variant="success" className="shrink-0 text-xs">
               {t("completedToday")}
             </Badge>
           )}
           {task.note && (
-            <span className="text-sm text-muted-foreground truncate">{task.note}</span>
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="text-sm text-muted-foreground truncate">{task.note}</span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" align="start" className="max-w-[300px]">
+                  <p className="whitespace-pre-wrap">{task.note}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           )}
         </div>
 
@@ -485,16 +554,34 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         </div>
 
         {/* Title + Note */}
-        <div className="px-4 pb-3">
-          <p
-            className={`font-medium ${
-              optimisticCompleted ? "line-through text-muted-foreground" : ""
-            }`}
-          >
-            {task.title}
-          </p>
+        <div className="px-4 pb-3 cursor-pointer" onClick={() => setViewOpen(true)}>
+          <TooltipProvider delayDuration={300}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <p
+                  className={`font-medium truncate ${
+                    optimisticCompleted ? "line-through text-muted-foreground" : ""
+                  }`}
+                >
+                  {task.title}
+                </p>
+              </TooltipTrigger>
+              <TooltipContent side="top" align="start" className="max-w-[280px]">
+                <p className="whitespace-pre-wrap">{task.title}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           {task.note && (
-            <p className="text-sm text-muted-foreground mt-1 truncate">{task.note}</p>
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <p className="text-sm text-muted-foreground mt-1 truncate">{task.note}</p>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" align="start" className="max-w-[280px]">
+                  <p className="whitespace-pre-wrap">{task.note}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           )}
         </div>
 
@@ -581,6 +668,12 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         open={editOpen}
         onOpenChange={setEditOpen}
         onRefresh={onRefresh}
+      />
+
+      <TaskViewDialog
+        task={task}
+        open={viewOpen}
+        onOpenChange={setViewOpen}
       />
     </>
   );

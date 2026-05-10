@@ -127,9 +127,9 @@ export function PlanDashboard({
     if (loadingMore || futureLoadedDates.length === 0) return;
     setLoadingMore(true);
     try {
-      const BATCH_SIZE = 10;
-      const datesToLoad = futureLoadedDates.slice(0, 30); // load up to 30 dates at a time
-      const remainingDates = futureLoadedDates.slice(30);
+      const BATCH_SIZE = 30;
+      const datesToLoad = futureLoadedDates.slice(0, BATCH_SIZE);
+      const remainingDates = futureLoadedDates.slice(BATCH_SIZE);
 
       const startDate = datesToLoad[0];
       const endDate = datesToLoad[datesToLoad.length - 1];
@@ -167,25 +167,34 @@ export function PlanDashboard({
   const handleRefreshLocal = useCallback(async () => {
     await onRefresh();
     // After parent refreshes, we also need to refresh local state (past/future)
+    const promises: Promise<void>[] = [];
+
     if (!pastCollapsed && expandedPastDates.length > 0) {
       const oldestDate = expandedPastDates[0].date;
       const newestDate = expandedPastDates[expandedPastDates.length - 1].date;
-      try {
-        const result = await getTasksByDateRange(planId, oldestDate, newestDate);
-        if (result) setExpandedPastDates(result);
-      } catch {
-        // silent
-      }
+      promises.push(
+        getTasksByDateRange(planId, oldestDate, newestDate)
+          .then((result) => {
+            if (result) setExpandedPastDates(result);
+          })
+          .catch(() => {})
+      );
     }
+
     if (futureLoadedGroups.length > 0) {
       const startDate = futureLoadedGroups[0].date;
       const endDate = futureLoadedGroups[futureLoadedGroups.length - 1].date;
-      try {
-        const result = await getTasksByDateRange(planId, startDate, endDate);
-        if (result) setFutureLoadedGroups(result);
-      } catch {
-        // silent
-      }
+      promises.push(
+        getTasksByDateRange(planId, startDate, endDate)
+          .then((result) => {
+            if (result) setFutureLoadedGroups(result);
+          })
+          .catch(() => {})
+      );
+    }
+
+    if (promises.length > 0) {
+      await Promise.all(promises);
     }
   }, [onRefresh, pastCollapsed, expandedPastDates, futureLoadedGroups, planId]);
 

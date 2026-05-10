@@ -111,7 +111,7 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
       updateTaskOrder(newItems.map(i => i.id))
         .then(() => onRefresh?.())
         .catch(() => {
-           toast.error(tCommon("delete")); // or generic error
+           toast.error(tCommon("loading"));
         });
     }
   };
