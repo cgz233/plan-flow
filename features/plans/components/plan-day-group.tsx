@@ -65,6 +65,7 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
 
   const todayStr = format(new Date(), "yyyy-MM-dd");
   const isToday = date === todayStr;
+  const isPast = date < todayStr;
   const dateFnsLocale = locale === "zh" ? zhCN : enUS;
   const formattedDate = format(parseISO(date), "M月d日 EEEE", { locale: dateFnsLocale });
   const isAllCompleted = totalTasks > 0 && completedTasks === totalTasks;
@@ -116,7 +117,17 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
   };
 
   return (
-    <Card className={`relative ${isAllCompleted ? "border-green-200 bg-green-50/30" : ""}`}>
+    <Card className={`relative transition-all duration-300 ${
+      isToday ? "border-primary/60 shadow-sm ring-1 ring-primary/20 bg-primary/[0.02]" : ""
+    } ${
+      isPast ? "opacity-80 bg-muted/30 border-dashed" : ""
+    } ${
+      isAllCompleted && isToday ? "border-green-400 bg-green-50/50 shadow-sm ring-1 ring-green-400/20" : ""
+    } ${
+      isAllCompleted && !isToday && !isPast ? "border-green-300 bg-green-50/40" : ""
+    } ${
+      isAllCompleted && isPast ? "border-green-200/60 bg-green-50/20 border-dashed opacity-85" : ""
+    }`}>
       {showCelebration && <CelebrationEffect />}
       <CardHeader
         className="pb-4 sm:pb-4 cursor-pointer select-none"
@@ -129,7 +140,14 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
             ) : (
               <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
             )}
-            <CardTitle className="text-base sm:text-lg">{formattedDate}</CardTitle>
+            <CardTitle className={`flex items-center gap-2 ${isToday ? "text-lg text-primary font-bold" : isPast ? "text-base sm:text-lg text-muted-foreground" : "text-base sm:text-lg"}`}>
+              {formattedDate}
+              {isToday && (
+                <Badge variant="default" className="h-5 px-1.5 text-[10px] bg-primary text-primary-foreground hover:bg-primary">
+                  {locale === "zh" ? "今日" : "Today"}
+                </Badge>
+              )}
+            </CardTitle>
           </div>
           <div className="flex items-center gap-3 flex-wrap pl-6 sm:pl-0">
             <Badge variant={isAllCompleted ? "success" : "secondary"} className="text-xs">

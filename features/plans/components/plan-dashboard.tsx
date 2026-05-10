@@ -5,7 +5,8 @@ import { useTranslations } from "next-intl";
 import { PlanDayGroup } from "./plan-day-group";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, Plus } from "lucide-react";
+import { format } from "date-fns";
 import { getTasksByDateRange } from "@/app/actions/plans";
 import type { PlanTask } from "@/db/schema";
 import { usePlanDashboardActions } from "./plan-dashboard-actions";
@@ -163,6 +164,31 @@ export function PlanDashboard({
     return () => observer.disconnect();
   }, [hasMore, loadingMore, loadMoreFuture]);
 
+  const handleRefreshLocal = useCallback(async () => {
+    await onRefresh();
+    // After parent refreshes, we also need to refresh local state (past/future)
+    if (!pastCollapsed && expandedPastDates.length > 0) {
+      const oldestDate = expandedPastDates[0].date;
+      const newestDate = expandedPastDates[expandedPastDates.length - 1].date;
+      try {
+        const result = await getTasksByDateRange(planId, oldestDate, newestDate);
+        if (result) setExpandedPastDates(result);
+      } catch {
+        // silent
+      }
+    }
+    if (futureLoadedGroups.length > 0) {
+      const startDate = futureLoadedGroups[0].date;
+      const endDate = futureLoadedGroups[futureLoadedGroups.length - 1].date;
+      try {
+        const result = await getTasksByDateRange(planId, startDate, endDate);
+        if (result) setFutureLoadedGroups(result);
+      } catch {
+        // silent
+      }
+    }
+  }, [onRefresh, pastCollapsed, expandedPastDates, futureLoadedGroups, planId]);
+
   // Past stats
   const pastTotalTasks = pastSummaries.reduce((sum, s) => sum + s.totalTasks, 0);
   const pastCompletedTasks = pastSummaries.reduce((sum, s) => sum + s.completedTasks, 0);
@@ -231,7 +257,7 @@ export function PlanDashboard({
               date={group.date}
               tasks={group.tasks}
               defaultCollapsed={false}
-              onRefresh={onRefresh}
+              onRefresh={handleRefreshLocal}
               longtermCompletionsMap={longtermCompletionsMap}
               onAddTask={(d) => {
                 openAddTask(d);
@@ -242,22 +268,37 @@ export function PlanDashboard({
       )}
 
       {/* Today */}
-      {todayDates.map((date) => {
-        const dateTasks = todayGrouped.get(date) || [];
-        return (
-          <PlanDayGroup
-            key={date}
-            date={date}
-            tasks={dateTasks}
-            defaultCollapsed={false}
-            onRefresh={onRefresh}
-            longtermCompletionsMap={longtermCompletionsMap}
-            onAddTask={(d) => {
-              openAddTask(d);
-            }}
-          />
-        );
-      })}
+      {todayDates.length > 0 ? (
+        todayDates.map((date) => {
+          const dateTasks = todayGrouped.get(date) || [];
+          return (
+            <PlanDayGroup
+              key={date}
+              date={date}
+              tasks={dateTasks}
+              defaultCollapsed={false}
+              onRefresh={handleRefreshLocal}
+              longtermCompletionsMap={longtermCompletionsMap}
+              onAddTask={(d) => {
+                openAddTask(d);
+              }}
+            />
+          );
+        })
+      ) : (
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/50 bg-transparent p-8 text-center">
+          <p className="mb-4 text-sm text-muted-foreground">{t("noTodayTasks")}</p>
+          <Button 
+            variant="outline"
+            size="sm"
+            onClick={() => openAddTask(format(new Date(), "yyyy-MM-dd"))} 
+            className="shadow-sm"
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            {t("addTaskToday")}
+          </Button>
+        </div>
+      )}
 
       {/* Future tasks (initial batch) */}
       {futureDates.map((date) => {
@@ -268,7 +309,7 @@ export function PlanDashboard({
             date={date}
             tasks={dateTasks}
             defaultCollapsed={false}
-            onRefresh={onRefresh}
+            onRefresh={handleRefreshLocal}
             longtermCompletionsMap={longtermCompletionsMap}
             onAddTask={(d) => {
               openAddTask(d);
@@ -284,7 +325,7 @@ export function PlanDashboard({
           date={group.date}
           tasks={group.tasks}
           defaultCollapsed={false}
-          onRefresh={onRefresh}
+          onRefresh={handleRefreshLocal}
           longtermCompletionsMap={longtermCompletionsMap}
           onAddTask={(d) => {
             openAddTask(d);
@@ -305,12 +346,6 @@ export function PlanDashboard({
         </div>
       )}
 
-      {/* Empty state */}
-      {isEmpty && (
-        <div className="py-16 text-center">
-          <p className="mb-4 text-muted-foreground">{t("noTasks")}</p>
-        </div>
-      )}
     </div>
   );
 }

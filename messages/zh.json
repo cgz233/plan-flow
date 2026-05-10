@@ -82,6 +82,8 @@
     "newPlan": "创建计划",
     "loadFailed": "加载计划失败",
     "noTasks": "暂无任务，点击上方按钮添加第一个任务",
+    "noTodayTasks": "今日暂无任务，休息一下还是继续努力？",
+    "addTaskToday": "添加今日任务",
     "tasksCompleted": "{completed}/{total} 已完成",
     "days": "{count} 天",
     "loadMore": "加载更多",

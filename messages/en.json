@@ -82,6 +82,8 @@
     "newPlan": "Create Plan",
     "loadFailed": "Failed to load plan",
     "noTasks": "No tasks yet. Click the button above to add your first task.",
+    "noTodayTasks": "No tasks for today. Take a break or add a new task?",
+    "addTaskToday": "Add task for today",
     "tasksCompleted": "{completed}/{total} completed",
     "days": "{count} days",
     "loadMore": "Load more",
