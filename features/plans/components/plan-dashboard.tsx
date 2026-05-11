@@ -150,6 +150,7 @@ export function PlanDashboard({
   // IntersectionObserver for infinite scroll
   useEffect(() => {
     if (!hasMore || !sentinelRef.current) return;
+    if (typeof window.IntersectionObserver !== "function") return;
 
     const observer = new IntersectionObserver(
       (entries) => {

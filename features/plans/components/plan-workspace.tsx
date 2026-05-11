@@ -128,14 +128,23 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
       }
     };
 
+    const removeMediaQueryListener =
+      typeof mediaQuery.addEventListener === "function"
+        ? () => mediaQuery.removeEventListener("change", syncViewport)
+        : () => mediaQuery.removeListener(syncViewport);
+
     window.addEventListener(WORKSPACE_LAYOUT_CHANGE_EVENT, handleWorkspaceLayoutChange);
     window.addEventListener("storage", handleStorageChange);
-    mediaQuery.addEventListener("change", syncViewport);
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", syncViewport);
+    } else {
+      mediaQuery.addListener(syncViewport);
+    }
 
     return () => {
       window.removeEventListener(WORKSPACE_LAYOUT_CHANGE_EVENT, handleWorkspaceLayoutChange);
       window.removeEventListener("storage", handleStorageChange);
-      mediaQuery.removeEventListener("change", syncViewport);
+      removeMediaQueryListener();
     };
   }, []);
 
