@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,8 +15,13 @@ import { useTranslations } from "next-intl";
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const t = useTranslations("auth");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const redirectTo = searchParams.get("redirect");
+  const targetPath = redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")
+    ? redirectTo
+    : "/";
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -26,7 +32,7 @@ export default function LoginPage() {
       const result = await login(formData);
       if (result.success) {
         toast.success(t("loginSuccess"));
-        router.push("/");
+        router.push(targetPath);
         router.refresh();
       } else {
         toast.error(result.error);
