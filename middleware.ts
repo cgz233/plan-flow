@@ -8,6 +8,13 @@ const intlMiddleware = createMiddleware(routing);
 const protectedPaths = ["/plans"];
 const authPaths = ["/login", "/register", "/forgot-password"];
 
+function withNoStoreHeaders(response: NextResponse) {
+  response.headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
+  response.headers.set("Pragma", "no-cache");
+  response.headers.set("Expires", "0");
+  return response;
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -34,16 +41,16 @@ export function middleware(request: NextRequest) {
   if (isProtected && !sessionCookie) {
     const loginUrl = new URL(`/${locale}/login`, request.url);
     loginUrl.searchParams.set("redirect", pathWithoutLocale);
-    return NextResponse.redirect(loginUrl);
+    return withNoStoreHeaders(NextResponse.redirect(loginUrl));
   }
 
   // Redirect authenticated users away from auth pages
   if (isAuthPath && sessionCookie) {
-    return NextResponse.redirect(new URL(`/${locale}`, request.url));
+    return withNoStoreHeaders(NextResponse.redirect(new URL(`/${locale}`, request.url)));
   }
 
   // Handle i18n routing
-  return intlMiddleware(request);
+  return withNoStoreHeaders(intlMiddleware(request));
 }
 
 export const config = {
