@@ -14,7 +14,7 @@ module.exports = {
       },
       // 如果需要指定 .env 文件路径（默认自动读取）
       // env_file: ".env",
-      max_memory_restart: "512MB",
+      max_memory_restart: "512M",
 
       // ✅ 你新加的日志配置非常棒，我帮你保留下来了：
       log_date_format: "YYYY-MM-DD HH:mm:ss",
