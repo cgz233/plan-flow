@@ -55,6 +55,7 @@ async function seed() {
       title TEXT NOT NULL,
       description TEXT,
       start_date TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
@@ -87,12 +88,18 @@ async function seed() {
     CREATE TABLE verification_codes (
       id TEXT PRIMARY KEY,
       email TEXT NOT NULL,
+      purpose TEXT NOT NULL DEFAULT 'register',
       code TEXT NOT NULL,
       expires_at TIMESTAMPTZ NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
-    CREATE INDEX verification_codes_email_idx ON verification_codes (email);
+    CREATE INDEX plans_user_id_idx ON plans (user_id);
+    CREATE INDEX plan_tasks_plan_id_idx ON plan_tasks (plan_id);
+    CREATE INDEX plan_tasks_plan_date_idx ON plan_tasks (plan_date);
+    CREATE INDEX longterm_completions_task_id_idx ON longterm_completions (task_id);
+    CREATE INDEX verification_codes_email_purpose_idx ON verification_codes (email, purpose);
+    CREATE INDEX verification_codes_email_purpose_code_idx ON verification_codes (email, purpose, code);
   `);
 
   // Create demo user with password "demo123"
