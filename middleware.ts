@@ -6,7 +6,7 @@ import type { NextRequest } from "next/server";
 const intlMiddleware = createMiddleware(routing);
 
 const protectedPaths = ["/plans"];
-const authPaths = ["/login", "/register"];
+const authPaths = ["/login", "/register", "/forgot-password"];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

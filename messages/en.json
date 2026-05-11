@@ -161,6 +161,7 @@
     "loginFailed": "Login failed, please try again",
     "noAccount": "Don't have an account?",
     "registerLink": "Sign Up",
+    "forgotPassword": "Forgot password?",
     "registerTitle": "Sign Up for PlanFlow",
     "registerDesc": "Create an account to start managing your plans",
     "name": "Name",
@@ -178,6 +179,14 @@
     "passwordMismatch": "Passwords do not match",
     "hasAccount": "Already have an account?",
     "loginLink": "Login",
+    "forgotPasswordTitle": "Reset Password",
+    "forgotPasswordDesc": "Enter your email to get a code and set a new password",
+    "newPassword": "New Password",
+    "resetPasswordBtn": "Reset Password",
+    "resetPasswordSuccess": "Password reset successful, please sign in again",
+    "resetPasswordFailed": "Password reset failed, please try again",
+    "passwordResetCodeSent": "Reset code sent to your email",
+    "backToLogin": "Back to Login",
     "pleaseInputEmail": "Please enter your email first"
   },
   "profile": {

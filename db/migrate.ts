@@ -86,6 +86,24 @@ async function migrate() {
   `);
   console.log("✓ Created index on longterm_completions (task_id)");
 
+  await pool.query(`
+    ALTER TABLE verification_codes
+    ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'register';
+  `);
+  console.log("✓ Added purpose column to verification_codes");
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS verification_codes_email_purpose_idx
+    ON verification_codes (email, purpose);
+  `);
+  console.log("✓ Created index on verification_codes (email, purpose)");
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS verification_codes_email_purpose_code_idx
+    ON verification_codes (email, purpose, code);
+  `);
+  console.log("✓ Created index on verification_codes (email, purpose, code)");
+
   console.log("\nMigration complete! Existing data is preserved.");
   await pool.end();
 }

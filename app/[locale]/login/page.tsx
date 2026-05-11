@@ -72,6 +72,11 @@ export default function LoginPage() {
               {t("loginBtn")}
             </Button>
           </form>
+          <p className="text-center text-sm mt-3">
+            <Link href="/forgot-password" className="text-primary hover:underline">
+              {t("forgotPassword")}
+            </Link>
+          </p>
           <p className="text-center text-sm text-muted-foreground mt-4">
             {t("noAccount")}{" "}
             <Link href="/register" className="text-primary hover:underline">

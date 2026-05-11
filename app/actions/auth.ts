@@ -5,9 +5,12 @@ import { users, verificationCodes } from "@/db/schema";
 import { eq, and, gt } from "drizzle-orm";
 import { generateId } from "@/lib/utils";
 import { createSession, destroySession } from "@/lib/auth";
-import { sendVerificationCode } from "@/lib/email";
+import { sendVerificationCode, sendPasswordResetCodeEmail } from "@/lib/email";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
+
+const VERIFICATION_PURPOSE_REGISTER = "register";
+const VERIFICATION_PURPOSE_RESET = "reset_password";
 
 const registerSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
@@ -25,6 +28,16 @@ const sendCodeSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
 });
 
+const resetPasswordSchema = z.object({
+  email: z.string().email("请输入有效的邮箱地址"),
+  code: z.string().length(6, "验证码为6位数字"),
+  newPassword: z.string().min(6, "新密码至少6位"),
+  confirmPassword: z.string().min(6, "请再次输入新密码"),
+}).refine((data) => data.newPassword === data.confirmPassword, {
+  message: "两次输入的新密码不一致",
+  path: ["confirmPassword"],
+});
+
 export async function sendCode(formData: FormData) {
   const rawData = {
     email: formData.get("email") as string,
@@ -39,6 +52,7 @@ export async function sendCode(formData: FormData) {
     .where(
       and(
         eq(verificationCodes.email, validated.email),
+        eq(verificationCodes.purpose, VERIFICATION_PURPOSE_REGISTER),
         gt(verificationCodes.createdAt, new Date(Date.now() - 60 * 1000))
       )
     )
@@ -55,12 +69,83 @@ export async function sendCode(formData: FormData) {
   await db.insert(verificationCodes).values({
     id: generateId(),
     email: validated.email,
+    purpose: VERIFICATION_PURPOSE_REGISTER,
     code,
     expiresAt,
   });
 
   const sent = await sendVerificationCode(validated.email, code);
   if (!sent) {
+    await db
+      .delete(verificationCodes)
+      .where(
+        and(
+          eq(verificationCodes.email, validated.email),
+          eq(verificationCodes.purpose, VERIFICATION_PURPOSE_REGISTER),
+          eq(verificationCodes.code, code)
+        )
+      );
+    return { success: false, error: "发送验证码失败，请稍后重试" };
+  }
+
+  return { success: true };
+}
+
+export async function sendPasswordResetCode(formData: FormData) {
+  const rawData = {
+    email: formData.get("email") as string,
+  };
+
+  const validated = sendCodeSchema.parse(rawData);
+
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, validated.email))
+    .limit(1);
+
+  if (!user) {
+    return { success: true };
+  }
+
+  const recentCode = await db
+    .select()
+    .from(verificationCodes)
+    .where(
+      and(
+        eq(verificationCodes.email, validated.email),
+        eq(verificationCodes.purpose, VERIFICATION_PURPOSE_RESET),
+        gt(verificationCodes.createdAt, new Date(Date.now() - 60 * 1000))
+      )
+    )
+    .limit(1);
+
+  if (recentCode.length > 0) {
+    return { success: true };
+  }
+
+  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+  await db.insert(verificationCodes).values({
+    id: generateId(),
+    email: validated.email,
+    purpose: VERIFICATION_PURPOSE_RESET,
+    code,
+    expiresAt,
+  });
+
+  const sent = await sendPasswordResetCodeEmail(validated.email, code);
+  if (!sent) {
+    await db
+      .delete(verificationCodes)
+      .where(
+        and(
+          eq(verificationCodes.email, validated.email),
+          eq(verificationCodes.purpose, VERIFICATION_PURPOSE_RESET),
+          eq(verificationCodes.code, code)
+        )
+      );
     return { success: false, error: "发送验证码失败，请稍后重试" };
   }
 
@@ -95,6 +180,7 @@ export async function register(formData: FormData) {
     .where(
       and(
         eq(verificationCodes.email, validated.email),
+        eq(verificationCodes.purpose, VERIFICATION_PURPOSE_REGISTER),
         eq(verificationCodes.code, validated.code),
         gt(verificationCodes.expiresAt, new Date())
       )
@@ -108,7 +194,12 @@ export async function register(formData: FormData) {
   // Delete used codes for this email
   await db
     .delete(verificationCodes)
-    .where(eq(verificationCodes.email, validated.email));
+    .where(
+      and(
+        eq(verificationCodes.email, validated.email),
+        eq(verificationCodes.purpose, VERIFICATION_PURPOSE_REGISTER)
+      )
+    );
 
   const passwordHash = await bcrypt.hash(validated.password, 10);
   const userId = generateId();
@@ -121,6 +212,58 @@ export async function register(formData: FormData) {
   });
 
   await createSession(userId);
+  return { success: true };
+}
+
+export async function resetPassword(formData: FormData) {
+  const rawData = {
+    email: formData.get("email") as string,
+    code: formData.get("code") as string,
+    newPassword: formData.get("newPassword") as string,
+    confirmPassword: formData.get("confirmPassword") as string,
+  };
+
+  const validated = resetPasswordSchema.parse(rawData);
+
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, validated.email))
+    .limit(1);
+
+  if (!user) {
+    return { success: false, error: "验证码无效或已过期" };
+  }
+
+  const validCode = await db
+    .select()
+    .from(verificationCodes)
+    .where(
+      and(
+        eq(verificationCodes.email, validated.email),
+        eq(verificationCodes.purpose, VERIFICATION_PURPOSE_RESET),
+        eq(verificationCodes.code, validated.code),
+        gt(verificationCodes.expiresAt, new Date())
+      )
+    )
+    .limit(1);
+
+  if (validCode.length === 0) {
+    return { success: false, error: "验证码无效或已过期" };
+  }
+
+  const passwordHash = await bcrypt.hash(validated.newPassword, 10);
+  await db.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+
+  await db
+    .delete(verificationCodes)
+    .where(
+      and(
+        eq(verificationCodes.email, validated.email),
+        eq(verificationCodes.purpose, VERIFICATION_PURPOSE_RESET)
+      )
+    );
+
   return { success: true };
 }
 

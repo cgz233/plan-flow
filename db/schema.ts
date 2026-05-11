@@ -66,12 +66,16 @@ export const longtermCompletions = pgTable("longterm_completions", {
 export const verificationCodes = pgTable("verification_codes", {
   id: text("id").primaryKey(),
   email: text("email").notNull(),
+  purpose: text("purpose").notNull().default("register"),
   code: text("code").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => ({
+  emailPurposeIdx: index("verification_codes_email_purpose_idx").on(table.email, table.purpose),
+  emailPurposeCodeIdx: index("verification_codes_email_purpose_code_idx").on(table.email, table.purpose, table.code),
+}));
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;

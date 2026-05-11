@@ -161,6 +161,7 @@
     "loginFailed": "登录失败，请重试",
     "noAccount": "还没有账号？",
     "registerLink": "注册",
+    "forgotPassword": "忘记密码？",
     "registerTitle": "注册 PlanFlow",
     "registerDesc": "创建账号开始管理你的计划",
     "name": "昵称",
@@ -178,6 +179,14 @@
     "passwordMismatch": "两次输入的密码不一致",
     "hasAccount": "已有账号？",
     "loginLink": "登录",
+    "forgotPasswordTitle": "找回密码",
+    "forgotPasswordDesc": "输入邮箱获取验证码并设置新密码",
+    "newPassword": "新密码",
+    "resetPasswordBtn": "重置密码",
+    "resetPasswordSuccess": "密码重置成功，请重新登录",
+    "resetPasswordFailed": "密码重置失败，请重试",
+    "passwordResetCodeSent": "重置密码验证码已发送到邮箱",
+    "backToLogin": "返回登录",
     "pleaseInputEmail": "请先输入邮箱"
   },
   "profile": {
