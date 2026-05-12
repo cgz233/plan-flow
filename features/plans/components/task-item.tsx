@@ -597,60 +597,37 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           )}
         </div>
 
-        {/* Progress slider - full width */}
-        {!isFutureDate && (
-          <div className="px-4 pb-3">
-            <ProgressSelector
-              value={optimisticProgress}
-              onChange={handleProgressChange}
-              disabled={isLoading}
-            />
-          </div>
-        )}
+        <div className="flex items-center gap-2 px-4 pb-4">
+          {!isFutureDate && (
+            <div className="min-w-0 flex-1">
+              <ProgressSelector
+                value={optimisticProgress}
+                onChange={handleProgressChange}
+                disabled={isLoading}
+              />
+            </div>
+          )}
 
-        {/* Action buttons */}
-        <div className="flex items-center justify-end gap-1 px-4 pb-4">
-          <div className="flex items-center gap-1 mr-1">
+          <div className="ml-auto flex items-center gap-1 shrink-0">
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => handleMoveDate("backward")}
+              onClick={() => setEditOpen(true)}
               disabled={isLoading}
               className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 hover:opacity-100"
-              title={t("moveBackward")}
             >
-              <ChevronUp className="h-4 w-4" />
+              <Pencil className="h-4 w-4" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => handleMoveDate("forward")}
+              onClick={() => setDeleteAlertOpen(true)}
               disabled={isLoading}
-              className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 hover:opacity-100"
-              title={t("moveForward")}
+              className="h-8 w-8 text-muted-foreground hover:text-destructive opacity-70 hover:opacity-100"
             >
-              <ChevronDown className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" />
             </Button>
           </div>
-
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setEditOpen(true)}
-            disabled={isLoading}
-            className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 hover:opacity-100"
-          >
-            <Pencil className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setDeleteAlertOpen(true)}
-            disabled={isLoading}
-            className="h-8 w-8 text-muted-foreground hover:text-destructive opacity-70 hover:opacity-100"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
         </div>
       </div>
 
