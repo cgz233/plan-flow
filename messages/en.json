@@ -41,6 +41,7 @@
     "endDate": "End Date",
     "endDateOptional": "End Date (optional, leave empty for permanent)",
     "dailyNote": "Daily note (optional)",
+    "completionNote": "Completion note",
     "streak": "{count} day streak",
     "moveForward": "Move forward",
     "moveBackward": "Move backward",

@@ -170,45 +170,25 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             className="min-w-0 flex-1 cursor-pointer"
             onClick={() => setViewOpen(true)}
           >
-            <TooltipProvider delayDuration={300}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <p className="truncate font-medium">{task.title}</p>
-                </TooltipTrigger>
-                <TooltipContent side="top" align="start" className="max-w-[360px]">
-                  <p className="whitespace-pre-wrap">{task.title}</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-
-            <div className="mt-1 flex flex-wrap items-center gap-2 min-w-0">
-              <Badge variant="outline" className="shrink-0 text-xs gap-1">
-                <CalendarClock className="h-3 w-3" />
-                {longtermBadgeText}
-              </Badge>
-              {optimisticLongtermDone && (
-                <Badge variant="success" className="shrink-0 text-xs">
-                  {t("completedToday")}
-                </Badge>
-              )}
-              {optimisticLongtermDone && longtermDailyNote && (
-                <span className="max-w-full truncate rounded bg-green-50 px-2 py-0.5 text-sm text-green-700">
-                  {longtermDailyNote}
-                </span>
-              )}
-            </div>
-
-            {task.note && (
+            <div className="flex items-center gap-2 min-w-0 max-w-full">
               <TooltipProvider delayDuration={300}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <p className="mt-1 truncate text-sm text-muted-foreground">{task.note}</p>
+                    <p className="min-w-0 shrink truncate font-medium">{task.title}</p>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom" align="start" className="max-w-[360px]">
-                    <p className="whitespace-pre-wrap">{task.note}</p>
+                  <TooltipContent side="top" align="start" className="max-w-[360px]">
+                    <p className="whitespace-pre-wrap">{task.title}</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
+              <Badge variant="outline" className="h-6 shrink-0 px-2 text-xs gap-1">
+                <CalendarClock className="h-3 w-3" />
+                {longtermBadgeText}
+              </Badge>
+            </div>
+
+            {optimisticLongtermDone && longtermDailyNote && (
+              <p className="mt-1 truncate text-sm text-muted-foreground">{longtermDailyNote}</p>
             )}
           </div>
 
@@ -233,6 +213,12 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           )}
 
           <div className="flex items-center gap-1.5 shrink-0 ml-2">
+            {optimisticLongtermDone && !showNoteInput && (
+              <Badge variant="success" className="shrink-0 text-xs">
+                {t("completedToday")}
+              </Badge>
+            )}
+
             {!showNoteInput && !isFutureDate && (
               <Button
                 variant={optimisticLongtermDone ? "outline" : "default"}
@@ -283,52 +269,35 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         {/* Mobile layout */}
         <div className="sm:hidden rounded-lg border bg-card overflow-hidden">
           <div className="flex items-center justify-between px-4 pt-3 pb-2">
-            <div className="flex items-center gap-2">
-              <div 
-                ref={dragProps?.setActivatorNodeRef}
-                {...dragProps?.listeners}
-                className={`inline-flex items-center justify-center h-6 min-w-[1.5rem] px-1.5 rounded bg-muted text-xs font-medium text-muted-foreground transition-colors ${dragProps ? "cursor-grab active:cursor-grabbing hover:bg-muted/80 hover:text-foreground touch-none" : ""}`}
-                tabIndex={-1}
-              >
-                {displayIndex}
-              </div>
-              <Badge variant="outline" className="text-xs gap-1">
-                <CalendarClock className="h-3 w-3" />
-                {t("longtermBadge")}
-              </Badge>
+            <div
+              ref={dragProps?.setActivatorNodeRef}
+              {...dragProps?.listeners}
+              className={`inline-flex items-center justify-center h-6 min-w-[1.5rem] px-1.5 rounded bg-muted text-xs font-medium text-muted-foreground transition-colors ${dragProps ? "cursor-grab active:cursor-grabbing hover:bg-muted/80 hover:text-foreground touch-none" : ""}`}
+              tabIndex={-1}
+            >
+              {displayIndex}
             </div>
-            {optimisticLongtermDone && (
-              <Badge variant="success" className="text-xs">
-                {t("completedToday")}
-              </Badge>
-            )}
           </div>
 
           <div className="px-4 pb-3 cursor-pointer" onClick={() => setViewOpen(true)}>
-            <TooltipProvider delayDuration={300}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <p className="font-medium truncate">{task.title}</p>
-                </TooltipTrigger>
-                <TooltipContent side="top" align="start" className="max-w-[280px]">
-                  <p className="whitespace-pre-wrap">{task.title}</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-            {task.note && (
+            <div className="flex items-center gap-2 min-w-0 max-w-full">
               <TooltipProvider delayDuration={300}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <p className="text-sm text-muted-foreground mt-1 truncate">{task.note}</p>
+                    <p className="min-w-0 shrink truncate font-medium">{task.title}</p>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom" align="start" className="max-w-[280px]">
-                    <p className="whitespace-pre-wrap">{task.note}</p>
+                  <TooltipContent side="top" align="start" className="max-w-[280px]">
+                    <p className="whitespace-pre-wrap">{task.title}</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
-            )}
+              <Badge variant="outline" className="h-6 shrink-0 px-2 text-xs gap-1">
+                <CalendarClock className="h-3 w-3" />
+                {longtermBadgeText}
+              </Badge>
+            </div>
             {optimisticLongtermDone && longtermDailyNote && (
-              <p className="text-sm text-green-700 bg-green-50 px-2 py-1 rounded mt-1.5">{longtermDailyNote}</p>
+              <p className="mt-1 truncate text-sm text-muted-foreground">{longtermDailyNote}</p>
             )}
           </div>
 
@@ -354,6 +323,12 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           )}
 
           <div className="flex items-center gap-2 px-4 pb-4">
+            {optimisticLongtermDone && !showNoteInput && (
+              <Badge variant="success" className="shrink-0 text-xs">
+                {t("completedToday")}
+              </Badge>
+            )}
+
             {!showNoteInput && !isFutureDate && (
               <Button
                 variant={optimisticLongtermDone ? "outline" : "default"}

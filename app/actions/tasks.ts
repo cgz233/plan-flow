@@ -458,70 +458,118 @@ export async function getStreak(planId: string) {
     return { streak: 0, lastCompletedDate: null };
   }
 
-  // Only count daily tasks for streak (long-term tasks have separate tracking)
-  const dailyTasks = await db
+  const allTasks = await db
     .select()
     .from(planTasks)
-    .where(and(eq(planTasks.planId, planId), eq(planTasks.taskType, "daily")));
+    .where(eq(planTasks.planId, planId));
 
-  if (dailyTasks.length === 0) {
+  if (allTasks.length === 0) {
     return { streak: 0, lastCompletedDate: null };
   }
 
-  // Group daily tasks by date
+  const dailyTasks = allTasks.filter((task) => task.taskType === "daily");
+  const longtermTasks = allTasks.filter((task) => task.taskType === "longterm");
+
   const tasksByDate = new Map<string, typeof dailyTasks>();
-  let oldestDateStr = format(new Date(), "yyyy-MM-dd");
+  let oldestRelevantDateStr = format(new Date(), "yyyy-MM-dd");
   for (const task of dailyTasks) {
     const existing = tasksByDate.get(task.planDate) || [];
     existing.push(task);
     tasksByDate.set(task.planDate, existing);
-    if (task.planDate < oldestDateStr) {
-      oldestDateStr = task.planDate;
+    if (task.planDate < oldestRelevantDateStr) {
+      oldestRelevantDateStr = task.planDate;
+    }
+  }
+  for (const task of longtermTasks) {
+    const start = task.startDate || task.planDate;
+    if (start < oldestRelevantDateStr) {
+      oldestRelevantDateStr = start;
     }
   }
 
-  // Calculate streak: start from today, go backwards
-  let streak = 0;
   const todayStr = format(new Date(), "yyyy-MM-dd");
-  const todayTasks = tasksByDate.get(todayStr);
-
-  // Determine if today is "pending" (has tasks but not all done)
-  const todayPending = !!todayTasks && !todayTasks.every((t) => t.isCompleted);
-
-  // Determine starting date:
-  // - today fully completed → start from today
-  // - today has tasks but not done (pending) → start from yesterday to compute base streak
-  // - today has no tasks → start from yesterday (rest day, no break)
-  let currentDate = new Date();
-  if (!todayTasks || todayPending) {
-    currentDate = subDays(currentDate, 1);
-  }
-
   const safetyLimitDate = subDays(new Date(), 365);
   const safetyLimitStr = format(safetyLimitDate, "yyyy-MM-dd");
 
-  // eslint-disable-next-line no-constant-condition
+  let longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>> = {};
+  if (longtermTasks.length > 0) {
+    const completions = await db
+      .select()
+      .from(longtermCompletions)
+      .where(
+        and(
+          sql`${longtermCompletions.taskId} IN (${sql.join(
+            longtermTasks.map((task) => sql`${task.id}`),
+            sql`, `
+          )})`,
+          gte(longtermCompletions.completedDate, safetyLimitStr),
+          lte(longtermCompletions.completedDate, todayStr)
+        )
+      );
+
+    for (const completion of completions) {
+      if (!longtermCompletionsMap[completion.taskId]) {
+        longtermCompletionsMap[completion.taskId] = {};
+      }
+      longtermCompletionsMap[completion.taskId][completion.completedDate] = {
+        dailyNote: completion.dailyNote,
+      };
+    }
+  }
+
+  const isLongtermActiveOnDate = (task: typeof longtermTasks[number], dateStr: string) => {
+    const start = task.startDate || task.planDate;
+    return start <= dateStr && (!task.endDate || task.endDate >= dateStr);
+  };
+
+  const getDateStatus = (dateStr: string) => {
+    const dailyTasksForDate = tasksByDate.get(dateStr) || [];
+    const activeLongtermTasks = longtermTasks.filter((task) => isLongtermActiveOnDate(task, dateStr));
+
+    if (dailyTasksForDate.length === 0 && activeLongtermTasks.length === 0) {
+      return { hasTasks: false, isCompleted: false };
+    }
+
+    const dailyCompleted = dailyTasksForDate.every((task) => task.isCompleted);
+    const longtermCompleted = activeLongtermTasks.every((task) => !!longtermCompletionsMap[task.id]?.[dateStr]);
+
+    return {
+      hasTasks: true,
+      isCompleted: dailyCompleted && longtermCompleted,
+    };
+  };
+
+  let streak = 0;
+  const todayStatus = getDateStatus(todayStr);
+  const todayPending = todayStatus.hasTasks && !todayStatus.isCompleted;
+  let lastCompletedDate: string | null = null;
+
+  let currentDate = new Date();
+  if (!todayStatus.hasTasks || todayPending) {
+    currentDate = subDays(currentDate, 1);
+  }
+
   while (true) {
     const dateStr = format(currentDate, "yyyy-MM-dd");
 
-    if (dateStr < oldestDateStr || dateStr < safetyLimitStr) {
+    if (dateStr < oldestRelevantDateStr || dateStr < safetyLimitStr) {
       break;
     }
 
-    const dayTasks = tasksByDate.get(dateStr);
+    const dateStatus = getDateStatus(dateStr);
 
-    // No daily tasks on this date — skip without breaking streak (rest day)
-    if (!dayTasks) {
+    if (!dateStatus.hasTasks) {
       currentDate = subDays(currentDate, 1);
       continue;
     }
 
-    // Check if all daily tasks on this date are completed
-    if (dayTasks.every((t) => t.isCompleted)) {
+    if (dateStatus.isCompleted) {
       streak++;
+      if (!lastCompletedDate) {
+        lastCompletedDate = dateStr;
+      }
       currentDate = subDays(currentDate, 1);
     } else {
-      // Incomplete day in the past → streak ends here
       break;
     }
 
@@ -531,6 +579,6 @@ export async function getStreak(planId: string) {
   return {
     streak,
     streakPending: todayPending,
-    lastCompletedDate: streak > 0 ? format(subDays(new Date(), streak > 0 ? streak - 1 : 0), "yyyy-MM-dd") : null,
+    lastCompletedDate,
   };
 }

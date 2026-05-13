@@ -58,9 +58,14 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
   }, [tasks]);
 
   const prevAllCompletedRef = useRef(false);
-  const dailyTasksOnly = localTasks.filter((t) => t.taskType !== "longterm");
-  const totalTasks = dailyTasksOnly.length;
-  const completedTasks = dailyTasksOnly.filter((t) => t.isCompleted).length;
+  const totalTasks = localTasks.length;
+  const completedTasks = localTasks.filter((task) => {
+    if (task.taskType === "longterm") {
+      return !!longtermCompletionsMap[task.id]?.[date];
+    }
+
+    return task.isCompleted;
+  }).length;
   const completionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
   const todayStr = format(new Date(), "yyyy-MM-dd");

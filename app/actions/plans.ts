@@ -342,12 +342,12 @@ export async function getPlanSummary(planId: string) {
     }
   }
 
-  // Longterm completions for visible range
+  // Longterm completions for UI and streak calculation
   const longtermTaskIds = longtermTasks.map((t) => t.id);
   let longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>> = {};
 
   if (longtermTaskIds.length > 0) {
-    const rangeStart = format(subDays(new Date(), 7), "yyyy-MM-dd");
+    const rangeStart = format(subDays(new Date(), 365), "yyyy-MM-dd");
     const rangeEnd = format(new Date(Date.now() + 30 * 86400000), "yyyy-MM-dd");
 
     const completions = await db
@@ -372,21 +372,47 @@ export async function getPlanSummary(planId: string) {
     }
   }
 
-  // Compute streak from daily tasks
-  const todayTasksForStreak = tasksByDate.get(todayStr)?.filter((t) => t.taskType === "daily") || [];
-  const todayPending = todayTasksForStreak.length > 0 && !todayTasksForStreak.every((t) => t.isCompleted);
+  const isLongtermActiveOnDate = (task: typeof longtermTasks[number], dateStr: string) => {
+    const start = task.startDate || task.planDate;
+    return start <= dateStr && (!task.endDate || task.endDate >= dateStr);
+  };
+
+  const isDateCompletedForStreak = (dateStr: string) => {
+    const dailyTasksForDate = tasksByDate.get(dateStr)?.filter((t) => t.taskType === "daily") || [];
+    const activeLongtermTasks = longtermTasks.filter((task) => isLongtermActiveOnDate(task, dateStr));
+
+    if (dailyTasksForDate.length === 0 && activeLongtermTasks.length === 0) {
+      return { hasTasks: false, isCompleted: false };
+    }
+
+    const dailyCompleted = dailyTasksForDate.every((task) => task.isCompleted);
+    const longtermCompleted = activeLongtermTasks.every((task) => !!longtermCompletionsMap[task.id]?.[dateStr]);
+
+    return {
+      hasTasks: true,
+      isCompleted: dailyCompleted && longtermCompleted,
+    };
+  };
+
+  const todayStatus = isDateCompletedForStreak(todayStr);
+  const todayPending = todayStatus.hasTasks && !todayStatus.isCompleted;
 
   let streak = 0;
   let currentDate = new Date();
-  if (todayTasksForStreak.length === 0 || todayPending) {
+  if (!todayStatus.hasTasks || todayPending) {
     currentDate = subDays(currentDate, 1);
   }
 
-  // Find oldest daily task date for loop termination
-  let oldestDailyDateStr = todayStr;
+  let oldestRelevantDateStr = todayStr;
   for (const date of tasksByDate.keys()) {
-    if (date < oldestDailyDateStr) {
-      oldestDailyDateStr = date;
+    if (date < oldestRelevantDateStr) {
+      oldestRelevantDateStr = date;
+    }
+  }
+  for (const task of longtermTasks) {
+    const start = task.startDate || task.planDate;
+    if (start < oldestRelevantDateStr) {
+      oldestRelevantDateStr = start;
     }
   }
 
@@ -396,17 +422,16 @@ export async function getPlanSummary(planId: string) {
   while (true) {
     const dateStr = format(currentDate, "yyyy-MM-dd");
 
-    // Safety: break if we go before the earliest task or the 1-year safety limit
-    if (dateStr < oldestDailyDateStr || dateStr < safetyLimitStr) break;
+    if (dateStr < oldestRelevantDateStr || dateStr < safetyLimitStr) break;
 
-    const dateTasks = tasksByDate.get(dateStr)?.filter((t) => t.taskType === "daily");
+    const dateStatus = isDateCompletedForStreak(dateStr);
 
-    if (!dateTasks || dateTasks.length === 0) {
+    if (!dateStatus.hasTasks) {
       currentDate = subDays(currentDate, 1);
       continue;
     }
 
-    if (dateTasks.every((t) => t.isCompleted)) {
+    if (dateStatus.isCompleted) {
       streak++;
       currentDate = subDays(currentDate, 1);
     } else {
