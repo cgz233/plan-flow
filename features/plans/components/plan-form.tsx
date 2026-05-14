@@ -147,12 +147,12 @@ export function PlanForm() {
   };
 
   // Group tasks by date for display
-  const tasksByDate = new Map<string, TaskEntry[]>();
-  for (const task of tasks) {
+  const tasksByDate = new Map<string, Array<{ index: number; task: TaskEntry }>>();
+  tasks.forEach((task, index) => {
     const existing = tasksByDate.get(task.planDate) || [];
-    existing.push(task);
+    existing.push({ index, task });
     tasksByDate.set(task.planDate, existing);
-  }
+  });
   const sortedDates = Array.from(tasksByDate.keys()).sort();
 
   return (
@@ -232,45 +232,42 @@ export function PlanForm() {
                 <div className="flex items-center gap-2">
                   <Label className="text-sm font-medium">{date}</Label>
                 </div>
-                {dateTasks.map((task) => {
-                  const globalIndex = tasks.indexOf(task);
-                  return (
-                    <div key={globalIndex} className="flex flex-col sm:flex-row gap-2 sm:gap-3 items-start">
-                      <div className="flex-1 w-full space-y-2">
-                        <Input
-                          value={task.title}
-                          onChange={(e) => updateTask(globalIndex, "title", e.target.value)}
-                          placeholder={tTask("taskTitle")}
-                          className="h-9"
-                        />
-                        <Input
-                          value={task.note}
-                          onChange={(e) => updateTask(globalIndex, "note", e.target.value)}
-                          placeholder={tTask("noteOptional")}
-                          className="h-9"
-                        />
-                      </div>
-                      <div className="flex items-center gap-2 w-full sm:w-auto">
-                        <Input
-                          type="date"
-                          value={task.planDate}
-                          onChange={(e) => updateTask(globalIndex, "planDate", e.target.value)}
-                          className="flex-1 sm:w-[160px] h-9"
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => removeTask(globalIndex)}
-                          disabled={tasks.length <= 1}
-                          className="text-muted-foreground hover:text-destructive shrink-0 h-9 w-9"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
+                {dateTasks.map(({ index, task }) => (
+                  <div key={index} className="flex flex-col sm:flex-row gap-2 sm:gap-3 items-start">
+                    <div className="flex-1 w-full space-y-2">
+                      <Input
+                        value={task.title}
+                        onChange={(e) => updateTask(index, "title", e.target.value)}
+                        placeholder={tTask("taskTitle")}
+                        className="h-9"
+                      />
+                      <Input
+                        value={task.note}
+                        onChange={(e) => updateTask(index, "note", e.target.value)}
+                        placeholder={tTask("noteOptional")}
+                        className="h-9"
+                      />
                     </div>
-                  );
-                })}
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      <Input
+                        type="date"
+                        value={task.planDate}
+                        onChange={(e) => updateTask(index, "planDate", e.target.value)}
+                        className="flex-1 sm:w-[160px] h-9"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeTask(index)}
+                        disabled={tasks.length <= 1}
+                        className="text-muted-foreground hover:text-destructive shrink-0 h-9 w-9"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
               </div>
             );
           })}

@@ -49,6 +49,9 @@ export const planTasks = pgTable("plan_tasks", {
 }, (table) => ({
   planIdIdx: index("plan_tasks_plan_id_idx").on(table.planId),
   planDateIdx: index("plan_tasks_plan_date_idx").on(table.planDate),
+  planIdDateSortIdx: index("plan_tasks_plan_id_date_sort_idx").on(table.planId, table.planDate, table.sortOrder),
+  planIdTaskTypeDateSortIdx: index("plan_tasks_plan_id_task_type_date_sort_idx").on(table.planId, table.taskType, table.planDate, table.sortOrder),
+  planIdTaskTypeIdx: index("plan_tasks_plan_id_task_type_idx").on(table.planId, table.taskType),
 }));
 
 export const longtermCompletions = pgTable("longterm_completions", {
@@ -61,6 +64,7 @@ export const longtermCompletions = pgTable("longterm_completions", {
     .defaultNow(),
 }, (table) => ({
   taskIdIdx: index("longterm_completions_task_id_idx").on(table.taskId),
+  taskIdCompletedDateIdx: index("longterm_completions_task_id_completed_date_idx").on(table.taskId, table.completedDate),
 }));
 
 export const verificationCodes = pgTable("verification_codes", {

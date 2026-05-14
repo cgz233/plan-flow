@@ -97,7 +97,11 @@ async function seed() {
     CREATE INDEX plans_user_id_idx ON plans (user_id);
     CREATE INDEX plan_tasks_plan_id_idx ON plan_tasks (plan_id);
     CREATE INDEX plan_tasks_plan_date_idx ON plan_tasks (plan_date);
+    CREATE INDEX plan_tasks_plan_id_date_sort_idx ON plan_tasks (plan_id, plan_date, sort_order);
+    CREATE INDEX plan_tasks_plan_id_task_type_date_sort_idx ON plan_tasks (plan_id, task_type, plan_date, sort_order);
+    CREATE INDEX plan_tasks_plan_id_task_type_idx ON plan_tasks (plan_id, task_type);
     CREATE INDEX longterm_completions_task_id_idx ON longterm_completions (task_id);
+    CREATE INDEX longterm_completions_task_id_completed_date_idx ON longterm_completions (task_id, completed_date);
     CREATE INDEX verification_codes_email_purpose_idx ON verification_codes (email, purpose);
     CREATE INDEX verification_codes_email_purpose_code_idx ON verification_codes (email, purpose, code);
   `);

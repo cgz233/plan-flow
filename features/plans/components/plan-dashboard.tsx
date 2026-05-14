@@ -59,7 +59,25 @@ export function PlanDashboard({
   const [futureLoadedGroups, setFutureLoadedGroups] = useState<LoadedDateGroup[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(initialHasMore);
+  const [localLongtermCompletionsMap, setLocalLongtermCompletionsMap] = useState(longtermCompletionsMap);
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setLocalLongtermCompletionsMap(longtermCompletionsMap);
+  }, [longtermCompletionsMap]);
+
+  const mergeLongtermCompletionsMap = useCallback((incoming: Record<string, Record<string, { dailyNote: string | null }>>) => {
+    setLocalLongtermCompletionsMap((prev) => {
+      const next = { ...prev };
+      for (const [taskId, dates] of Object.entries(incoming)) {
+        next[taskId] = {
+          ...(next[taskId] || {}),
+          ...dates,
+        };
+      }
+      return next;
+    });
+  }, []);
 
   // Group todayTasks and futureTasks by date for display
   const groupByDate = (tasks: PlanTask[]): Map<string, PlanTask[]> => {
@@ -112,7 +130,8 @@ export function PlanDashboard({
       const newestDate = filteredSummaries[filteredSummaries.length - 1].date;
       const result = await getTasksByDateRange(planId, oldestDate, newestDate);
       if (result) {
-        setExpandedPastDates(result);
+        setExpandedPastDates(result.groups);
+        mergeLongtermCompletionsMap(result.longtermCompletionsMap);
         setPastCollapsed(false);
       }
     } catch {
@@ -136,7 +155,8 @@ export function PlanDashboard({
       const result = await getTasksByDateRange(planId, startDate, endDate);
 
       if (result) {
-        setFutureLoadedGroups((prev) => [...prev, ...result]);
+        setFutureLoadedGroups((prev) => [...prev, ...result.groups]);
+        mergeLongtermCompletionsMap(result.longtermCompletionsMap);
         setFutureLoadedDates(remainingDates);
         setHasMore(remainingDates.length > 0);
       }
@@ -176,7 +196,10 @@ export function PlanDashboard({
       promises.push(
         getTasksByDateRange(planId, oldestDate, newestDate)
           .then((result) => {
-            if (result) setExpandedPastDates(result);
+            if (result) {
+              setExpandedPastDates(result.groups);
+              mergeLongtermCompletionsMap(result.longtermCompletionsMap);
+            }
           })
           .catch(() => {})
       );
@@ -188,7 +211,10 @@ export function PlanDashboard({
       promises.push(
         getTasksByDateRange(planId, startDate, endDate)
           .then((result) => {
-            if (result) setFutureLoadedGroups(result);
+            if (result) {
+              setFutureLoadedGroups(result.groups);
+              mergeLongtermCompletionsMap(result.longtermCompletionsMap);
+            }
           })
           .catch(() => {})
       );
@@ -268,7 +294,7 @@ export function PlanDashboard({
               tasks={group.tasks}
               defaultCollapsed={false}
               onRefresh={handleRefreshLocal}
-              longtermCompletionsMap={longtermCompletionsMap}
+              longtermCompletionsMap={localLongtermCompletionsMap}
               onAddTask={(d) => {
                 openAddTask(d);
               }}
@@ -288,7 +314,7 @@ export function PlanDashboard({
               tasks={dateTasks}
               defaultCollapsed={false}
               onRefresh={handleRefreshLocal}
-              longtermCompletionsMap={longtermCompletionsMap}
+              longtermCompletionsMap={localLongtermCompletionsMap}
               onAddTask={(d) => {
                 openAddTask(d);
               }}
@@ -320,7 +346,7 @@ export function PlanDashboard({
             tasks={dateTasks}
             defaultCollapsed={false}
             onRefresh={handleRefreshLocal}
-            longtermCompletionsMap={longtermCompletionsMap}
+            longtermCompletionsMap={localLongtermCompletionsMap}
             onAddTask={(d) => {
               openAddTask(d);
             }}
@@ -336,7 +362,7 @@ export function PlanDashboard({
           tasks={group.tasks}
           defaultCollapsed={false}
           onRefresh={handleRefreshLocal}
-          longtermCompletionsMap={longtermCompletionsMap}
+          longtermCompletionsMap={localLongtermCompletionsMap}
           onAddTask={(d) => {
             openAddTask(d);
           }}

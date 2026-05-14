@@ -58,6 +58,7 @@ export function parseExcelFile(file: File): Promise<{ tasks: ParsedTask[]; error
 
         const tasks: ParsedTask[] = [];
         const errors: string[] = [];
+        const sortOrderByDate = new Map<string, number>();
 
         for (let i = 0; i < rows.length; i++) {
           const row = rows[i];
@@ -78,11 +79,14 @@ export function parseExcelFile(file: File): Promise<{ tasks: ParsedTask[]; error
             continue;
           }
 
+          const sortOrder = sortOrderByDate.get(normalizedDate) ?? 0;
+          sortOrderByDate.set(normalizedDate, sortOrder + 1);
+
           tasks.push({
             title,
             note: (row["备注"] || row["note"] || "").toString().trim(),
             planDate: normalizedDate,
-            sortOrder: tasks.filter((t) => t.planDate === normalizedDate).length,
+            sortOrder,
           });
         }
         resolve({ tasks, errors });

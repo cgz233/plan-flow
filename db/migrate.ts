@@ -64,7 +64,7 @@ async function migrate() {
 
   // 3. Create index for faster lookups
   await pool.query(`
-    CREATE INDEX IF NOT EXISTS idx_longterm_completions_task_date
+    CREATE INDEX IF NOT EXISTS longterm_completions_task_id_completed_date_idx
     ON longterm_completions (task_id, completed_date);
   `);
   console.log("✓ Created index on longterm_completions");
@@ -73,6 +73,9 @@ async function migrate() {
   await pool.query(`
     CREATE INDEX IF NOT EXISTS plan_tasks_plan_id_idx ON plan_tasks (plan_id);
     CREATE INDEX IF NOT EXISTS plan_tasks_plan_date_idx ON plan_tasks (plan_date);
+    CREATE INDEX IF NOT EXISTS plan_tasks_plan_id_date_sort_idx ON plan_tasks (plan_id, plan_date, sort_order);
+    CREATE INDEX IF NOT EXISTS plan_tasks_plan_id_task_type_date_sort_idx ON plan_tasks (plan_id, task_type, plan_date, sort_order);
+    CREATE INDEX IF NOT EXISTS plan_tasks_plan_id_task_type_idx ON plan_tasks (plan_id, task_type);
   `);
   console.log("✓ Created indexes on plan_tasks");
 

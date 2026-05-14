@@ -12,9 +12,10 @@ import {
 } from "@/features/plans/schemas";
 import { generateId } from "@/lib/utils";
 import { requireUser } from "@/lib/auth";
-import { eq, and, gte, gt, lte, isNull, or, sql } from "drizzle-orm";
+import { getPlanSummary } from "@/app/actions/plans";
+import { eq, and, gte, gt, lte, isNull, or, sql, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { addDays, format, subDays, parseISO, eachDayOfInterval } from "date-fns";
+import { addDays, format, subDays } from "date-fns";
 
 async function verifyTaskOwnership(taskId: string, userId: string) {
   const task = await db
@@ -152,9 +153,10 @@ export async function moveTaskDate(taskId: string, direction: "forward" | "backw
 
   const newDateStr = format(newDate, "yyyy-MM-dd");
 
-  // Find max sortOrder in the target date for this plan
-  const tasksInTargetDate = await db
-    .select()
+  const maxSortOrderResult = await db
+    .select({
+      maxSortOrder: sql<number | null>`max(${planTasks.sortOrder})`.as("maxSortOrder"),
+    })
     .from(planTasks)
     .where(
       and(
@@ -163,9 +165,7 @@ export async function moveTaskDate(taskId: string, direction: "forward" | "backw
       )
     );
 
-  const maxSortOrder = tasksInTargetDate.length > 0
-    ? Math.max(...tasksInTargetDate.map((t) => t.sortOrder))
-    : -1;
+  const maxSortOrder = maxSortOrderResult[0]?.maxSortOrder ?? -1;
 
   await db
     .update(planTasks)
@@ -208,19 +208,24 @@ export async function bulkImportTasks(planId: string, tasks: Array<{ title: stri
     return { success: false, error: "没有要导入的任务" };
   }
 
-  // Get existing tasks to calculate sort order offset per date
-  const existingTasks = await db
-    .select()
+  const importedDates = Array.from(new Set(tasks.map((task) => task.planDate)));
+  const existingSortOrders = await db
+    .select({
+      planDate: planTasks.planDate,
+      maxSortOrder: sql<number | null>`max(${planTasks.sortOrder})`.as("maxSortOrder"),
+    })
     .from(planTasks)
-    .where(eq(planTasks.planId, planId));
+    .where(
+      and(
+        eq(planTasks.planId, planId),
+        inArray(planTasks.planDate, importedDates)
+      )
+    )
+    .groupBy(planTasks.planDate);
 
-  const maxSortByDate = new Map<string, number>();
-  for (const t of existingTasks) {
-    const current = maxSortByDate.get(t.planDate) ?? -1;
-    if (t.sortOrder > current) {
-      maxSortByDate.set(t.planDate, t.sortOrder);
-    }
-  }
+  const maxSortByDate = new Map(
+    existingSortOrders.map((row) => [row.planDate, row.maxSortOrder ?? -1])
+  );
 
   const values = tasks.map((t) => {
     const offset = (maxSortByDate.get(t.planDate) ?? -1) + 1;
@@ -245,28 +250,34 @@ export async function bulkImportTasks(planId: string, tasks: Array<{ title: stri
 export async function updateTaskOrder(taskIds: string[]) {
   const user = await requireUser();
 
-  // It's more secure to verify that the tasks belong to the user.
-  // But a simple approach is to use the existing user context to constrain the update if we could join,
-  // but Drizzle's update doesn't support joins easily.
-  // Assuming taskIds are from the frontend and we trust them for order (or verify in a loop).
-  for (let i = 0; i < taskIds.length; i++) {
-    const taskId = taskIds[i];
-    
-    // Quick verification
-    const task = await db
-      .select()
-      .from(planTasks)
-      .innerJoin(plans, eq(planTasks.planId, plans.id))
-      .where(and(eq(planTasks.id, taskId), eq(plans.userId, user.id)))
-      .limit(1);
-      
-    if (task.length > 0) {
-      await db
-        .update(planTasks)
-        .set({ sortOrder: i, updatedAt: new Date() })
-        .where(eq(planTasks.id, taskId));
-    }
+  if (taskIds.length === 0) {
+    return { success: true };
   }
+
+  const ownedTasks = await db
+    .select({ id: planTasks.id })
+    .from(planTasks)
+    .innerJoin(plans, eq(planTasks.planId, plans.id))
+    .where(and(inArray(planTasks.id, taskIds), eq(plans.userId, user.id)));
+
+  const ownedTaskIds = taskIds.filter((taskId) => ownedTasks.some((task) => task.id === taskId));
+  if (ownedTaskIds.length === 0) {
+    return { success: true };
+  }
+
+  const sortOrderCases = ownedTaskIds.map((taskId, index) =>
+    sql`WHEN ${taskId} THEN ${index}`
+  );
+
+  await db.execute(sql`
+    UPDATE plan_tasks
+    SET sort_order = CASE id
+      ${sql.join(sortOrderCases, sql` `)}
+      ELSE sort_order
+    END,
+    updated_at = NOW()
+    WHERE id IN (${sql.join(ownedTaskIds.map((taskId) => sql`${taskId}`), sql`, `)})
+  `);
 
   revalidatePath("/");
   return { success: true };
@@ -369,34 +380,19 @@ export async function postponeTasks(planId: string) {
 
   const todayStr = format(new Date(), "yyyy-MM-dd");
 
-  // Find all incomplete daily tasks from today onwards
-  const tasks = await db
-    .select()
-    .from(planTasks)
-    .where(
-      and(
-        eq(planTasks.planId, planId),
-        eq(planTasks.taskType, "daily"),
-        eq(planTasks.isCompleted, false),
-        gte(planTasks.planDate, todayStr)
-      )
-    );
-
-  if (tasks.length === 0) {
-    return { success: true, count: 0 };
-  }
-
-  // Shift each task forward by 1 day
-  for (const task of tasks) {
-    const newDate = format(addDays(parseISO(task.planDate), 1), "yyyy-MM-dd");
-    await db
-      .update(planTasks)
-      .set({ planDate: newDate, updatedAt: new Date() })
-      .where(eq(planTasks.id, task.id));
-  }
+  const result = await db.execute(sql`
+    UPDATE plan_tasks
+    SET plan_date = to_char(to_date(plan_date, 'YYYY-MM-DD') + interval '1 day', 'YYYY-MM-DD'),
+        updated_at = NOW()
+    WHERE plan_id = ${planId}
+      AND task_type = 'daily'
+      AND is_completed = false
+      AND plan_date >= ${todayStr}
+    RETURNING id
+  `);
 
   revalidatePath("/");
-  return { success: true, count: tasks.length };
+  return { success: true, count: result.rows.length };
 }
 
 export async function advanceTasks(planId: string) {
@@ -415,170 +411,31 @@ export async function advanceTasks(planId: string) {
 
   const todayStr = format(new Date(), "yyyy-MM-dd");
 
-  // Find all incomplete daily tasks from tomorrow onwards
-  const tasks = await db
-    .select()
-    .from(planTasks)
-    .where(
-      and(
-        eq(planTasks.planId, planId),
-        eq(planTasks.taskType, "daily"),
-        eq(planTasks.isCompleted, false),
-        gt(planTasks.planDate, todayStr)
-      )
-    );
-
-  if (tasks.length === 0) {
-    return { success: true, count: 0 };
-  }
-
-  // Shift each task backward by 1 day
-  for (const task of tasks) {
-    const newDate = format(subDays(parseISO(task.planDate), 1), "yyyy-MM-dd");
-    await db
-      .update(planTasks)
-      .set({ planDate: newDate, updatedAt: new Date() })
-      .where(eq(planTasks.id, task.id));
-  }
+  const result = await db.execute(sql`
+    UPDATE plan_tasks
+    SET plan_date = to_char(to_date(plan_date, 'YYYY-MM-DD') - interval '1 day', 'YYYY-MM-DD'),
+        updated_at = NOW()
+    WHERE plan_id = ${planId}
+      AND task_type = 'daily'
+      AND is_completed = false
+      AND plan_date > ${todayStr}
+    RETURNING id
+  `);
 
   revalidatePath("/");
-  return { success: true, count: tasks.length };
+  return { success: true, count: result.rows.length };
 }
 
 export async function getStreak(planId: string) {
-  const user = await requireUser();
+  const summary = await getPlanSummary(planId);
 
-  const plan = await db
-    .select()
-    .from(plans)
-    .where(and(eq(plans.id, planId), eq(plans.userId, user.id)))
-    .limit(1);
-
-  if (plan.length === 0) {
+  if (!summary) {
     return { streak: 0, lastCompletedDate: null };
-  }
-
-  const allTasks = await db
-    .select()
-    .from(planTasks)
-    .where(eq(planTasks.planId, planId));
-
-  if (allTasks.length === 0) {
-    return { streak: 0, lastCompletedDate: null };
-  }
-
-  const dailyTasks = allTasks.filter((task) => task.taskType === "daily");
-  const longtermTasks = allTasks.filter((task) => task.taskType === "longterm");
-
-  const tasksByDate = new Map<string, typeof dailyTasks>();
-  let oldestRelevantDateStr = format(new Date(), "yyyy-MM-dd");
-  for (const task of dailyTasks) {
-    const existing = tasksByDate.get(task.planDate) || [];
-    existing.push(task);
-    tasksByDate.set(task.planDate, existing);
-    if (task.planDate < oldestRelevantDateStr) {
-      oldestRelevantDateStr = task.planDate;
-    }
-  }
-  for (const task of longtermTasks) {
-    const start = task.startDate || task.planDate;
-    if (start < oldestRelevantDateStr) {
-      oldestRelevantDateStr = start;
-    }
-  }
-
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-  const safetyLimitDate = subDays(new Date(), 365);
-  const safetyLimitStr = format(safetyLimitDate, "yyyy-MM-dd");
-
-  let longtermCompletionsMap: Record<string, Record<string, { dailyNote: string | null }>> = {};
-  if (longtermTasks.length > 0) {
-    const completions = await db
-      .select()
-      .from(longtermCompletions)
-      .where(
-        and(
-          sql`${longtermCompletions.taskId} IN (${sql.join(
-            longtermTasks.map((task) => sql`${task.id}`),
-            sql`, `
-          )})`,
-          gte(longtermCompletions.completedDate, safetyLimitStr),
-          lte(longtermCompletions.completedDate, todayStr)
-        )
-      );
-
-    for (const completion of completions) {
-      if (!longtermCompletionsMap[completion.taskId]) {
-        longtermCompletionsMap[completion.taskId] = {};
-      }
-      longtermCompletionsMap[completion.taskId][completion.completedDate] = {
-        dailyNote: completion.dailyNote,
-      };
-    }
-  }
-
-  const isLongtermActiveOnDate = (task: typeof longtermTasks[number], dateStr: string) => {
-    const start = task.startDate || task.planDate;
-    return start <= dateStr && (!task.endDate || task.endDate >= dateStr);
-  };
-
-  const getDateStatus = (dateStr: string) => {
-    const dailyTasksForDate = tasksByDate.get(dateStr) || [];
-    const activeLongtermTasks = longtermTasks.filter((task) => isLongtermActiveOnDate(task, dateStr));
-
-    if (dailyTasksForDate.length === 0 && activeLongtermTasks.length === 0) {
-      return { hasTasks: false, isCompleted: false };
-    }
-
-    const dailyCompleted = dailyTasksForDate.every((task) => task.isCompleted);
-    const longtermCompleted = activeLongtermTasks.every((task) => !!longtermCompletionsMap[task.id]?.[dateStr]);
-
-    return {
-      hasTasks: true,
-      isCompleted: dailyCompleted && longtermCompleted,
-    };
-  };
-
-  let streak = 0;
-  const todayStatus = getDateStatus(todayStr);
-  const todayPending = todayStatus.hasTasks && !todayStatus.isCompleted;
-  let lastCompletedDate: string | null = null;
-
-  let currentDate = new Date();
-  if (!todayStatus.hasTasks || todayPending) {
-    currentDate = subDays(currentDate, 1);
-  }
-
-  while (true) {
-    const dateStr = format(currentDate, "yyyy-MM-dd");
-
-    if (dateStr < oldestRelevantDateStr || dateStr < safetyLimitStr) {
-      break;
-    }
-
-    const dateStatus = getDateStatus(dateStr);
-
-    if (!dateStatus.hasTasks) {
-      currentDate = subDays(currentDate, 1);
-      continue;
-    }
-
-    if (dateStatus.isCompleted) {
-      streak++;
-      if (!lastCompletedDate) {
-        lastCompletedDate = dateStr;
-      }
-      currentDate = subDays(currentDate, 1);
-    } else {
-      break;
-    }
-
-    if (streak > 365) break;
   }
 
   return {
-    streak,
-    streakPending: todayPending,
-    lastCompletedDate,
+    streak: summary.streak,
+    streakPending: summary.streakPending,
+    lastCompletedDate: summary.lastCompletedDate ?? null,
   };
 }
