@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { useRouter, Link } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { PlanDashboard } from "./plan-dashboard";
 import { PlanDashboardActionsBar, PlanDashboardActionsProvider } from "./plan-dashboard-actions";
@@ -85,7 +85,6 @@ interface PlanWorkspaceProps {
 }
 
 export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORKSPACE_LAYOUT }: PlanWorkspaceProps) {
-  const router = useRouter();
   const t = useTranslations("plan");
   const tCommon = useTranslations("common");
   const tTask = useTranslations("task");
@@ -198,6 +197,21 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
     }
   };
 
+  const syncPlanUrl = useCallback((planId: string | null) => {
+    if (typeof window === "undefined") return;
+
+    const url = new URL(window.location.href);
+    url.pathname = url.pathname.replace(/\/plans\/[^/]+$/, "");
+
+    if (planId) {
+      url.searchParams.set("planId", planId);
+    } else {
+      url.searchParams.delete("planId");
+    }
+
+    window.history.replaceState(window.history.state, "", url.toString());
+  }, []);
+
   const switchPlan = useCallback(
     async (planId: string) => {
       if (planId === activePlanId) return;
@@ -209,7 +223,7 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
           setActivePlanId(planId);
           setStreak(detail.streak);
           setStreakPending(detail.streakPending);
-          router.replace(`/?planId=${planId}`, { scroll: false });
+          syncPlanUrl(planId);
         }
       } catch {
         toast.error(t("loadFailed"));
@@ -217,7 +231,7 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
         setIsLoading(false);
       }
     },
-    [activePlanId, router, t]
+    [activePlanId, syncPlanUrl, t]
   );
 
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -244,26 +258,31 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
     try {
       await deletePlan(activePlanId);
       toast.success(t("planDeleted"));
-      setIsDeleting(false);
-      const remaining = plans.filter((p) => p.id !== activePlanId);
+
+      const remaining = localPlans.filter((plan) => plan.id !== activePlanId);
+      setLocalPlans(remaining);
+      setDeleteAlertOpen(false);
+
       if (remaining.length > 0) {
         const nextId = remaining[0].id;
         const detail = await getPlanSummary(nextId);
-        setActivePlan(detail);
-        setActivePlanId(nextId);
         if (detail) {
+          setActivePlan(detail);
+          setActivePlanId(nextId);
           setStreak(detail.streak);
           setStreakPending(detail.streakPending);
+          syncPlanUrl(nextId);
         }
-        router.replace(`/?planId=${nextId}`, { scroll: false });
       } else {
         setActivePlan(null);
         setActivePlanId(null);
-        router.replace("/", { scroll: false });
+        setStreak(0);
+        setStreakPending(false);
+        syncPlanUrl(null);
       }
-      router.refresh();
     } catch {
       toast.error(tCommon("delete"));
+    } finally {
       setIsDeleting(false);
     }
   };
