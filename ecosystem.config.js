@@ -11,6 +11,7 @@ module.exports = {
       env: {
         NODE_ENV: "production",
         // 注意：PORT 和 HOSTNAME 已经写在 args 里了，这里就不要写了，避免冲突
+        NEXT_PUBLIC_SITE_URL: "https://plan.cgz233.cn"
       },
       // 如果需要指定 .env 文件路径（默认自动读取）
       // env_file: ".env",
