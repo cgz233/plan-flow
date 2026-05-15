@@ -1,11 +1,12 @@
 import { getPlans, getPlanSummary } from "@/app/actions/plans";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, SESSION_COOKIE } from "@/lib/auth";
 import { PlanWorkspace } from "@/features/plans/components/plan-workspace";
 import { Button } from "@/components/ui/button";
 import { ListTodo, Plus } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Suspense } from "react";
 import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { resolveInitialWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } from "@/lib/workspace-layout";
 
@@ -16,7 +17,13 @@ export default async function HomePage({
   params: Promise<{ locale: string }>;
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const user = await getCurrentUser();
+  const [{ locale }, cookieStore, user] = await Promise.all([params, cookies(), getCurrentUser()]);
+  const hasSessionCookie = Boolean(cookieStore.get(SESSION_COOKIE)?.value);
+
+  if (!user && hasSessionCookie) {
+    redirect(`/api/session/clear?redirect=${encodeURIComponent(`/${locale}`)}`);
+  }
+
   const t = await getTranslations("landing");
   const tPlan = await getTranslations("plan");
   const tCommon = await getTranslations("common");
@@ -135,7 +142,7 @@ export default async function HomePage({
   }
 
   const plans = await getPlans();
-  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
+  const headerStore = await headers();
   const layoutCookie = cookieStore.get(WORKSPACE_LAYOUT_STORAGE_KEY)?.value;
   const userAgent = headerStore.get("user-agent");
   const initialLayout = resolveInitialWorkspaceLayout(layoutCookie, userAgent);

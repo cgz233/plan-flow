@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
-const SESSION_COOKIE = "planflow_session";
+export const SESSION_COOKIE = "planflow_session";
 
 export async function getCurrentUser() {
   const cookieStore = await cookies();

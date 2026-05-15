@@ -6,7 +6,6 @@ import type { NextRequest } from "next/server";
 const intlMiddleware = createMiddleware(routing);
 
 const protectedPaths = ["/plans"];
-const authPaths = ["/login", "/register", "/forgot-password"];
 
 function withNoStoreHeaders(response: NextResponse) {
   response.headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
@@ -32,7 +31,6 @@ export function middleware(request: NextRequest) {
 
   // Check if the path is protected
   const isProtected = protectedPaths.some((path) => pathWithoutLocale.startsWith(path));
-  const isAuthPath = authPaths.some((path) => pathWithoutLocale.startsWith(path));
 
   // Get locale for redirects
   const locale = pathnameHasLocale ? pathname.split("/")[1] : routing.defaultLocale;
@@ -44,15 +42,10 @@ export function middleware(request: NextRequest) {
     return withNoStoreHeaders(NextResponse.redirect(loginUrl));
   }
 
-  // Redirect authenticated users away from auth pages
-  if (isAuthPath && sessionCookie) {
-    return withNoStoreHeaders(NextResponse.redirect(new URL(`/${locale}`, request.url)));
-  }
-
   // Handle i18n routing
   return withNoStoreHeaders(intlMiddleware(request));
 }
 
 export const config = {
-  matcher: ["/", "/(zh|en)", "/(zh|en)/:path*", "/((?!_next|_vercel|.*\\..*).*)"],
+  matcher: ["/", "/(zh|en)", "/(zh|en)/:path*", "/((?!api|_next|_vercel|.*\\..*).*)"],
 };
