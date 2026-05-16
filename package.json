@@ -38,7 +38,7 @@
     "date-fns": "^4.1.0",
     "drizzle-orm": "^0.38.2",
     "lucide-react": "^0.468.0",
-    "next": "15.1.0",
+    "next": "15.1.9",
     "next-intl": "^4.11.1",
     "nodemailer": "^8.0.7",
     "pg": "^8.20.0",
