@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { PlanDashboard } from "./plan-dashboard";
 import { PlanDashboardActionsBar, PlanDashboardActionsProvider } from "./plan-dashboard-actions";
 import { PlanEditDialog } from "./plan-edit-dialog";
+import { MonthlyStatsDialog } from "./monthly-stats-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -28,7 +29,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { deletePlan, getPlanSummary, updatePlanOrder } from "@/app/actions/plans";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2, Flame } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, Flame, CalendarDays } from "lucide-react";
 import type { PlanTask } from "@/db/schema";
 import {
   DndContext,
@@ -96,6 +97,7 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
   const [isLoading, setIsLoading] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [streak, setStreak] = useState(initialPlan?.streak ?? 0);
   const [streakPending, setStreakPending] = useState(initialPlan?.streakPending ?? false);
@@ -372,26 +374,37 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
       {activePlanSummary && activePlanId && (
         isSidebarLayout ? (
           <div className="space-y-4">
-            {(streak > 0 || streakPending) && (
-              <div
-                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition-all ${
-                  streakPending ? "bg-muted border-border" : "bg-orange-50 border-orange-200"
-                }`}
-              >
-                <Flame
-                  className={`h-4 w-4 transition-colors ${
-                    streakPending ? "text-muted-foreground" : "text-orange-500"
-                  }`}
-                />
-                <span
-                  className={`text-sm font-semibold transition-colors ${
-                    streakPending ? "text-muted-foreground" : "text-orange-700"
+            <div className="flex items-center gap-2">
+              {(streak > 0 || streakPending) && (
+                <div
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 transition-all ${
+                    streakPending ? "bg-muted border-border" : "bg-orange-50 border-orange-200"
                   }`}
                 >
-                  {tTask("streak", { count: streak })}
+                  <Flame
+                    className={`h-4 w-4 transition-colors ${
+                      streakPending ? "text-muted-foreground" : "text-orange-500"
+                    }`}
+                  />
+                  <span
+                    className={`text-sm font-semibold transition-colors ${
+                      streakPending ? "text-muted-foreground" : "text-orange-700"
+                    }`}
+                  >
+                    {tTask("streak", { count: streak })}
+                  </span>
+                </div>
+              )}
+              <button
+                onClick={() => setStatsOpen(true)}
+                className={`flex items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 transition-all cursor-pointer hover:bg-muted/50 bg-transparent border-border ${!(streak > 0 || streakPending) ? "w-full" : ""}`}
+              >
+                <CalendarDays className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm font-semibold text-foreground/80">
+                  {t("monthlyStats", { defaultValue: "月度统计" })}
                 </span>
-              </div>
-            )}
+              </button>
+            </div>
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{t("tasksCompleted", { completed: activePlanSummary.completedTasks, total: activePlanSummary.totalTasks })}</span>
@@ -449,6 +462,15 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
                 </span>
               </div>
             )}
+            <button
+              onClick={() => setStatsOpen(true)}
+              className="flex items-center gap-1 shrink-0 rounded-full border px-2 py-1 transition-all cursor-pointer hover:bg-muted/50 bg-transparent border-border"
+            >
+              <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="hidden text-sm font-semibold text-foreground/80 sm:inline">
+                {t("monthlyStats", { defaultValue: "月度统计" })}
+              </span>
+            </button>
             <div className="flex items-center gap-2 flex-1 min-w-0">
               <Progress value={activePlanSummary.completionRate} className="h-2 min-w-0 flex-1" />
               <span className="shrink-0 text-[11px] text-muted-foreground sm:text-xs">
@@ -539,6 +561,12 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
           currentDescription={activePlan.description}
           open={editOpen}
           onOpenChange={setEditOpen}
+        />
+
+        <MonthlyStatsDialog
+          planId={activePlanId}
+          open={statsOpen}
+          onOpenChange={setStatsOpen}
         />
 
         <AlertDialog open={deleteAlertOpen} onOpenChange={setDeleteAlertOpen}>

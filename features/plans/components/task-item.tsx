@@ -174,7 +174,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
               <TooltipProvider delayDuration={300}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <p className="min-w-0 shrink truncate font-medium">{task.title}</p>
+                    <p className={`min-w-0 shrink truncate font-medium ${optimisticLongtermDone ? "line-through text-muted-foreground" : ""}`}>{task.title}</p>
                   </TooltipTrigger>
                   <TooltipContent side="top" align="start" className="max-w-[360px]">
                     <p className="whitespace-pre-wrap">{task.title}</p>
@@ -284,7 +284,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
               <TooltipProvider delayDuration={300}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <p className="min-w-0 shrink truncate font-medium">{task.title}</p>
+                    <p className={`min-w-0 shrink truncate font-medium ${optimisticLongtermDone ? "line-through text-muted-foreground" : ""}`}>{task.title}</p>
                   </TooltipTrigger>
                   <TooltipContent side="top" align="start" className="max-w-[280px]">
                     <p className="whitespace-pre-wrap">{task.title}</p>

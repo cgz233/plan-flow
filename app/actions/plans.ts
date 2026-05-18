@@ -616,3 +616,103 @@ export async function getAllTasksForExport(planId: string) {
 
   return tasks;
 }
+
+export async function getMonthlyStats(planId: string, year: number, month: number) {
+  const user = await requireUser();
+
+  const plan = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.id, planId), eq(plans.userId, user.id)))
+    .limit(1);
+
+  if (plan.length === 0) return null;
+
+  const startDate = new Date(year, month - 1, 1);
+  const endDate = new Date(year, month, 0);
+
+  const startStr = format(startDate, "yyyy-MM-dd");
+  const endStr = format(endDate, "yyyy-MM-dd");
+
+  const [dailyTasks, overlappingLongtermTasks] = await Promise.all([
+    db
+      .select({
+        date: planTasks.planDate,
+        totalTasks: sql<number>`count(*)::int`.as("totalTasks"),
+        completedTasks: sql<number>`(count(*) filter (where ${planTasks.isCompleted} = true))::int`.as("completedTasks"),
+      })
+      .from(planTasks)
+      .where(
+        and(
+          eq(planTasks.planId, planId),
+          eq(planTasks.taskType, "daily"),
+          gte(planTasks.planDate, startStr),
+          lte(planTasks.planDate, endStr)
+        )
+      )
+      .groupBy(planTasks.planDate)
+      .orderBy(planTasks.planDate),
+    db
+      .select({
+        id: planTasks.id,
+        planDate: planTasks.planDate,
+        startDate: planTasks.startDate,
+        endDate: planTasks.endDate,
+      })
+      .from(planTasks)
+      .where(
+        and(
+          eq(planTasks.planId, planId),
+          eq(planTasks.taskType, "longterm"),
+          sql<boolean>`coalesce(${planTasks.startDate}, ${planTasks.planDate}) <= ${endStr}`,
+          or(isNull(planTasks.endDate), gte(planTasks.endDate, startStr))
+        )
+      ),
+  ]);
+
+  const completions = await getLongtermCompletionsForRange(
+    overlappingLongtermTasks.map((task) => task.id),
+    startStr,
+    endStr
+  );
+
+  const statsMap = new Map<string, { total: number; completed: number }>();
+
+  // Fill in daily tasks
+  for (const row of dailyTasks) {
+    statsMap.set(row.date, { total: row.totalTasks, completed: row.completedTasks });
+  }
+
+  // Iterate over each day of the month to evaluate longterm tasks
+  for (let d = 1; d <= endDate.getDate(); d++) {
+    const dateStr = format(new Date(year, month - 1, d), "yyyy-MM-dd");
+    let dailyTotal = statsMap.get(dateStr)?.total || 0;
+    let dailyCompleted = statsMap.get(dateStr)?.completed || 0;
+
+    for (const task of overlappingLongtermTasks) {
+      if (isLongtermActiveOnDate(task, dateStr)) {
+        dailyTotal++;
+        const isCompleted = completions.some(
+          (c) => c.taskId === task.id && c.completedDate === dateStr
+        );
+        if (isCompleted) {
+          dailyCompleted++;
+        }
+      }
+    }
+
+    if (dailyTotal > 0) {
+      statsMap.set(dateStr, { total: dailyTotal, completed: dailyCompleted });
+    }
+  }
+
+  const result = Array.from(statsMap.entries())
+    .map(([date, stats]) => ({
+      date,
+      totalTasks: stats.total,
+      completedTasks: stats.completed,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  return result;
+}

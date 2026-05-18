@@ -98,7 +98,8 @@
     "past30Days": "30天",
     "layout": "布局",
     "layoutTop": "顶部栏",
-    "layoutSidebar": "侧边栏"
+    "layoutSidebar": "侧边栏",
+    "monthlyStats": "月度统计"
   },
   "import": {
     "title": "导入任务",

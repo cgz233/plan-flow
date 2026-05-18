@@ -98,7 +98,8 @@
     "past30Days": "30D",
     "layout": "Layout",
     "layoutTop": "Top bar",
-    "layoutSidebar": "Sidebar"
+    "layoutSidebar": "Sidebar",
+    "monthlyStats": "Monthly Stats"
   },
   "import": {
     "title": "Bulk Import Tasks",
