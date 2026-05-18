@@ -348,12 +348,7 @@ function calculateStreak(
     }
 
     const dateStatus = getDateStatus(dateStr);
-    if (!dateStatus.hasTasks) {
-      currentDate = subDays(currentDate, 1);
-      continue;
-    }
-
-    if (!dateStatus.isCompleted) {
+    if (!dateStatus.hasTasks || !dateStatus.isCompleted) {
       break;
     }
 
