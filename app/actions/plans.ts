@@ -89,6 +89,7 @@ export async function getPlans() {
       planId: planTasks.planId,
       totalTasks: sql<number>`(count(*) filter (where ${planTasks.taskType} <> 'longterm'))::int`.as("totalTasks"),
       completedTasks: sql<number>`(count(*) filter (where ${planTasks.taskType} <> 'longterm' and ${planTasks.isCompleted} = true))::int`.as("completedTasks"),
+      totalProgress: sql<number>`coalesce(sum(${planTasks.progress}) filter (where ${planTasks.taskType} <> 'longterm'), 0)::int`.as("totalProgress"),
     })
     .from(planTasks)
     .groupBy(planTasks.planId)
@@ -106,6 +107,7 @@ export async function getPlans() {
       updatedAt: plans.updatedAt,
       totalTasks: sql<number>`coalesce(${taskStats.totalTasks}, 0)`,
       completedTasks: sql<number>`coalesce(${taskStats.completedTasks}, 0)`,
+      totalProgress: sql<number>`coalesce(${taskStats.totalProgress}, 0)`,
     })
     .from(plans)
     .leftJoin(taskStats, eq(plans.id, taskStats.planId))
@@ -114,7 +116,7 @@ export async function getPlans() {
 
   return plansWithStats.map((plan) => ({
     ...plan,
-    completionRate: plan.totalTasks > 0 ? Math.round((plan.completedTasks / plan.totalTasks) * 100) : 0,
+    completionRate: plan.totalTasks > 0 ? Math.round(plan.totalProgress / plan.totalTasks) : 0,
   }));
 }
 
@@ -393,6 +395,7 @@ export async function getPlanSummary(planId: string) {
         date: planTasks.planDate,
         totalTasks: sql<number>`count(*)::int`.as("totalTasks"),
         completedTasks: sql<number>`(count(*) filter (where ${planTasks.isCompleted} = true))::int`.as("completedTasks"),
+        totalProgress: sql<number>`coalesce(sum(${planTasks.progress}), 0)::int`.as("totalProgress"),
       })
       .from(planTasks)
       .where(and(eq(planTasks.planId, planId), eq(planTasks.taskType, "daily"), lt(planTasks.planDate, todayStr)))
@@ -429,6 +432,7 @@ export async function getPlanSummary(planId: string) {
         planDate: planTasks.planDate,
         totalTasks: sql<number>`count(*)::int`.as("totalTasks"),
         completedTasks: sql<number>`(count(*) filter (where ${planTasks.isCompleted} = true))::int`.as("completedTasks"),
+        totalProgress: sql<number>`coalesce(sum(${planTasks.progress}), 0)::int`.as("totalProgress"),
       })
       .from(planTasks)
       .where(
@@ -640,6 +644,7 @@ export async function getMonthlyStats(planId: string, year: number, month: numbe
         date: planTasks.planDate,
         totalTasks: sql<number>`count(*)::int`.as("totalTasks"),
         completedTasks: sql<number>`(count(*) filter (where ${planTasks.isCompleted} = true))::int`.as("completedTasks"),
+        totalProgress: sql<number>`coalesce(sum(${planTasks.progress}), 0)::int`.as("totalProgress"),
       })
       .from(planTasks)
       .where(
@@ -676,11 +681,11 @@ export async function getMonthlyStats(planId: string, year: number, month: numbe
     endStr
   );
 
-  const statsMap = new Map<string, { total: number; completed: number }>();
+  const statsMap = new Map<string, { total: number; completed: number; progress: number }>();
 
   // Fill in daily tasks
   for (const row of dailyTasks) {
-    statsMap.set(row.date, { total: row.totalTasks, completed: row.completedTasks });
+    statsMap.set(row.date, { total: row.totalTasks, completed: row.completedTasks, progress: row.totalProgress });
   }
 
   // Iterate over each day of the month to evaluate longterm tasks
@@ -688,6 +693,7 @@ export async function getMonthlyStats(planId: string, year: number, month: numbe
     const dateStr = format(new Date(year, month - 1, d), "yyyy-MM-dd");
     let dailyTotal = statsMap.get(dateStr)?.total || 0;
     let dailyCompleted = statsMap.get(dateStr)?.completed || 0;
+    let dailyProgress = statsMap.get(dateStr)?.progress || 0;
 
     for (const task of overlappingLongtermTasks) {
       if (isLongtermActiveOnDate(task, dateStr)) {
@@ -697,12 +703,13 @@ export async function getMonthlyStats(planId: string, year: number, month: numbe
         );
         if (isCompleted) {
           dailyCompleted++;
+          dailyProgress += 100;
         }
       }
     }
 
     if (dailyTotal > 0) {
-      statsMap.set(dateStr, { total: dailyTotal, completed: dailyCompleted });
+      statsMap.set(dateStr, { total: dailyTotal, completed: dailyCompleted, progress: dailyProgress });
     }
   }
 
@@ -711,6 +718,7 @@ export async function getMonthlyStats(planId: string, year: number, month: numbe
       date,
       totalTasks: stats.total,
       completedTasks: stats.completed,
+      totalProgress: stats.progress,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 

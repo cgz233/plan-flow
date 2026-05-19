@@ -32,6 +32,7 @@ interface DayStat {
   date: string;
   totalTasks: number;
   completedTasks: number;
+  totalProgress: number;
 }
 
 export function MonthlyStatsDialog({ planId, open, onOpenChange }: MonthlyStatsDialogProps) {
@@ -114,7 +115,7 @@ export function MonthlyStatsDialog({ planId, open, onOpenChange }: MonthlyStatsD
 
   const getHeatmapColor = (stat?: DayStat) => {
     if (!stat || stat.totalTasks === 0) return "bg-muted/30 border-transparent text-foreground/70 hover:bg-muted/50";
-    const rate = stat.completedTasks / stat.totalTasks;
+    const rate = stat.totalProgress / (stat.totalTasks * 100);
     if (rate === 0) return "bg-muted border-border/50 text-foreground/80 hover:bg-muted/80";
     if (rate < 0.5) return "bg-green-100 text-green-800 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-900";
     if (rate < 1) return "bg-green-300 text-green-900 border-green-400 dark:bg-green-800/60 dark:text-green-100 dark:border-green-700";
@@ -123,8 +124,9 @@ export function MonthlyStatsDialog({ planId, open, onOpenChange }: MonthlyStatsD
 
   const totalTasksThisMonth = stats.reduce((sum, s) => sum + s.totalTasks, 0);
   const completedTasksThisMonth = stats.reduce((sum, s) => sum + s.completedTasks, 0);
+  const totalProgressThisMonth = stats.reduce((sum, s) => sum + s.totalProgress, 0);
   const monthlyCompletionRate = totalTasksThisMonth > 0
-    ? Math.round((completedTasksThisMonth / totalTasksThisMonth) * 100)
+    ? Math.round(totalProgressThisMonth / totalTasksThisMonth)
     : 0;
 
   const monthYearLabel = format(currentMonth, "yyyy年MM月");
@@ -189,7 +191,7 @@ export function MonthlyStatsDialog({ planId, open, onOpenChange }: MonthlyStatsD
                       key={day}
                       onClick={() => loadDayTasks(dateStr)}
                       className={`relative flex h-10 w-10 items-center justify-center rounded-md border text-xs font-medium transition-all hover:scale-110 cursor-pointer ${getHeatmapColor(stat)} ${isCurrentDay ? "ring-2 ring-primary ring-offset-1 ring-offset-background font-bold" : ""} ${isSelected && !isCurrentDay ? "ring-2 ring-foreground/50 ring-offset-1 ring-offset-background" : ""}`}
-                      title={stat ? `${day}日: 完成 ${stat.completedTasks}/${stat.totalTasks}` : `${day}日: 无任务`}
+                      title={stat ? `${day}日: 进度 ${Math.round(stat.totalProgress / stat.totalTasks)}%` : `${day}日: 无任务`}
                     >
                       <span>
                         {day}

@@ -3,6 +3,8 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
+import { useRouter, usePathname } from "@/i18n/navigation";
+import { useSearchParams } from "next/navigation";
 import { PlanDashboard } from "./plan-dashboard";
 import { PlanDashboardActionsBar, PlanDashboardActionsProvider } from "./plan-dashboard-actions";
 import { PlanEditDialog } from "./plan-edit-dialog";
@@ -89,6 +91,9 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
   const t = useTranslations("plan");
   const tCommon = useTranslations("common");
   const tTask = useTranslations("task");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const [activePlanId, setActivePlanId] = useState<string | null>(
     initialPlan?.id || (plans.length > 0 ? plans[0].id : null)
@@ -157,12 +162,19 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
 
   if (initialPlan !== prevInitialPlan) {
     setPrevInitialPlan(initialPlan);
-    if (initialPlan) {
+    
+    if (initialPlan?.id !== prevInitialPlan?.id) {
+      // Plan ID changed (e.g. user navigated to a different plan route)
+      if (initialPlan) {
+        setActivePlan(initialPlan);
+        setActivePlanId(initialPlan.id);
+      } else {
+        setActivePlan(null);
+        setActivePlanId(null);
+      }
+    } else if (initialPlan?.id === activePlanId && initialPlan) {
+      // Plan ID is the same, and we are currently viewing it, so apply the refreshed data
       setActivePlan(initialPlan);
-      setActivePlanId(initialPlan.id);
-    } else {
-      setActivePlan(null);
-      setActivePlanId(null);
     }
   }
 
@@ -200,19 +212,28 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
   };
 
   const syncPlanUrl = useCallback((planId: string | null) => {
-    if (typeof window === "undefined") return;
-
-    const url = new URL(window.location.href);
-    url.pathname = url.pathname.replace(/\/plans\/[^/]+$/, "");
+    const params = new URLSearchParams(searchParams.toString());
+    let newPathname = pathname;
+    
+    // Check if pathname starts with /plans/ (ignoring locale prefix which is handled by next-intl router)
+    if (newPathname.match(/\/plans\/[^/]+$/)) {
+      newPathname = newPathname.replace(/\/plans\/[^/]+$/, "");
+    }
+    
+    // Prevent empty pathname when navigating to root
+    if (!newPathname) newPathname = "/";
 
     if (planId) {
-      url.searchParams.set("planId", planId);
+      params.set("planId", planId);
     } else {
-      url.searchParams.delete("planId");
+      params.delete("planId");
     }
 
-    window.history.replaceState(window.history.state, "", url.toString());
-  }, []);
+    const query = params.toString();
+    const newUrl = query ? `${newPathname}?${query}` : newPathname;
+    
+    router.replace(newUrl, { scroll: false });
+  }, [pathname, searchParams, router]);
 
   const switchPlan = useCallback(
     async (planId: string) => {
