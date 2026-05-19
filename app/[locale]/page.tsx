@@ -9,6 +9,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { resolveInitialWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } from "@/lib/workspace-layout";
+import { SpotlightHero } from "@/components/spotlight-hero";
 
 export default async function HomePage({
   params,
@@ -30,35 +31,17 @@ export default async function HomePage({
 
   if (!user) {
     return (
-      <div className="min-h-[calc(100vh-8rem)]">
+      <div className="min-h-[calc(100vh-8rem)] -mt-6 sm:-mt-8">
         {/* Hero */}
-        <section className="flex flex-col items-center text-center pt-20 sm:pt-32 pb-20 sm:pb-28">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary text-xs font-medium px-3 py-1 mb-8">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
-            </span>
-            {t("tagline")}
-          </span>
-          <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6 leading-[1.1]">
-            {t("heroTitle")}
-            <br />
-            <span className="bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
-              {t("heroHighlight")}
-            </span>
-          </h1>
-          <p className="text-lg sm:text-xl text-muted-foreground max-w-xl mb-10 leading-relaxed">
-            {t("heroDesc")}
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <Button size="lg" className="rounded-full px-8 text-base h-12 shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-all duration-300 hover:scale-105" asChild>
-              <Link href="/register">{t("freeRegister")}</Link>
-            </Button>
-            <Button size="lg" variant="outline" className="rounded-full px-8 text-base h-12 transition-all duration-300 hover:scale-105" asChild>
-              <Link href="/login">{t("login")}</Link>
-            </Button>
-          </div>
-        </section>
+        <SpotlightHero 
+          title={t("heroTitle")}
+          titleHighlight={t("heroHighlight")}
+          desc={t("heroDesc")}
+          primaryBtnText={t("freeRegister")}
+          secondaryBtnText={t("login")}
+          primaryBtnLink="/register"
+          secondaryBtnLink="/login"
+        />
 
         {/* Divider */}
         <div className="w-full border-t" />
@@ -73,9 +56,6 @@ export default async function HomePage({
               { num: "01", title: t("feature01Title"), desc: t("feature01Desc") },
               { num: "02", title: t("feature02Title"), desc: t("feature02Desc") },
               { num: "03", title: t("feature03Title"), desc: t("feature03Desc") },
-              { num: "04", title: t("feature04Title"), desc: t("feature04Desc") },
-              { num: "05", title: t("feature05Title"), desc: t("feature05Desc") },
-              { num: "06", title: t("feature06Title"), desc: t("feature06Desc") },
             ].map((f) => (
               <div
                 key={f.num}

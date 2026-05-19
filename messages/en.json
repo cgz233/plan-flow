@@ -99,7 +99,7 @@
     "layout": "Layout",
     "layoutTop": "Top bar",
     "layoutSidebar": "Sidebar",
-    "monthlyStats": "Monthly Stats"
+    "monthlyStats": "Stats"
   },
   "import": {
     "title": "Bulk Import Tasks",

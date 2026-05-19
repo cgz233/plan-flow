@@ -398,17 +398,17 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
             <div className="flex items-center gap-2">
               {(streak > 0 || streakPending) && (
                 <div
-                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 transition-all ${
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-full border px-2 py-1 min-w-0 transition-all ${
                     streakPending ? "bg-muted border-border" : "bg-orange-50 border-orange-200"
                   }`}
                 >
                   <Flame
-                    className={`h-4 w-4 transition-colors ${
+                    className={`h-4 w-4 shrink-0 transition-colors ${
                       streakPending ? "text-muted-foreground" : "text-orange-500"
                     }`}
                   />
                   <span
-                    className={`text-sm font-semibold transition-colors ${
+                    className={`text-xs xl:text-sm font-semibold truncate transition-colors ${
                       streakPending ? "text-muted-foreground" : "text-orange-700"
                     }`}
                   >
@@ -418,10 +418,10 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
               )}
               <button
                 onClick={() => setStatsOpen(true)}
-                className={`flex items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 transition-all cursor-pointer hover:bg-muted/50 bg-transparent border-border ${!(streak > 0 || streakPending) ? "w-full" : ""}`}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-full border px-2 py-1 min-w-0 transition-all cursor-pointer hover:bg-muted/50 bg-transparent border-border"
               >
-                <CalendarDays className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-semibold text-foreground/80">
+                <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="text-xs xl:text-sm font-semibold truncate text-foreground/80">
                   {t("monthlyStats", { defaultValue: "月度统计" })}
                 </span>
               </button>
@@ -475,7 +475,7 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
                   {streak}
                 </span>
                 <span
-                  className={`hidden text-sm font-semibold transition-colors sm:inline ${
+                  className={`hidden text-sm font-semibold whitespace-nowrap transition-colors sm:inline ${
                     streakPending ? "text-muted-foreground" : "text-orange-700"
                   }`}
                 >
