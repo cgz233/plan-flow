@@ -104,6 +104,19 @@ export function SpotlightHero({
         marginRight: '-50vw'
       }}
     >
+      {/* Base Pattern */}
+      <div className="absolute inset-0 z-0 flex flex-col overflow-hidden opacity-[0.03] dark:opacity-[0.05] pointer-events-none select-none" aria-hidden="true">
+        {Array.from({ length: 15 }).map((_, i) => (
+          <div 
+            key={i} 
+            className="whitespace-nowrap text-[4vw] sm:text-[2.5vw] font-bold leading-[2.5] tracking-[1em] sm:tracking-[1.5em] text-foreground uppercase"
+            style={{ marginLeft: i % 2 === 0 ? '-10vw' : '0vw' }}
+          >
+            {Array(20).fill("PLANFLOW").join(" ")}
+          </div>
+        ))}
+      </div>
+
       {/* Base Layer */}
       <div className="relative z-10 w-full flex items-center justify-center pointer-events-none">
         {content(false)}
@@ -120,10 +133,16 @@ export function SpotlightHero({
           }}
         >
           {/* Background Pattern */}
-          <div className="absolute inset-0 flex flex-wrap content-start overflow-hidden opacity-[0.04] dark:opacity-[0.06] pointer-events-none select-none">
-            <div className="w-full text-[8vw] font-black leading-[0.85] tracking-tighter break-all text-white dark:text-black uppercase">
-              {Array(40).fill("PLANFLOW ").join("")}
-            </div>
+          <div className="absolute inset-0 flex flex-col overflow-hidden opacity-[0.04] dark:opacity-[0.06] pointer-events-none select-none" aria-hidden="true">
+            {Array.from({ length: 15 }).map((_, i) => (
+              <div 
+                key={i} 
+                className="whitespace-nowrap text-[8vw] font-black leading-[0.85] tracking-tighter text-white dark:text-black uppercase"
+                style={{ marginLeft: i % 2 === 0 ? '-5vw' : '0vw' }}
+              >
+                {Array(20).fill("PLANFLOW ").join("")}
+              </div>
+            ))}
           </div>
           <div className="relative w-full flex items-center justify-center">
             {content(true)}

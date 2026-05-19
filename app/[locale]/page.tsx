@@ -47,11 +47,11 @@ export default async function HomePage({
         <div className="w-full border-t" />
 
         {/* Features */}
-        <section className="max-w-3xl mx-auto py-20 sm:py-28 px-4">
+        <section className="max-w-5xl mx-auto py-20 sm:py-28 px-4">
           <h2 className="text-sm font-medium text-muted-foreground tracking-widest uppercase mb-14 text-center">
             {t("features")}
           </h2>
-          <div className="space-y-0 divide-y">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
               { num: "01", title: t("feature01Title"), desc: t("feature01Desc") },
               { num: "02", title: t("feature02Title"), desc: t("feature02Desc") },
@@ -59,16 +59,21 @@ export default async function HomePage({
             ].map((f) => (
               <div
                 key={f.num}
-                className="group flex items-start gap-6 sm:gap-10 py-7 sm:py-8 px-5 sm:px-8 -mx-5 sm:-mx-8 rounded-xl transition-all duration-300 hover:bg-card hover:shadow-lg hover:shadow-black/5"
+                className="group relative p-8 sm:p-10 rounded-3xl bg-card/40 backdrop-blur-md border border-border/50 transition-all duration-500 hover:-translate-y-2 hover:shadow-xl hover:shadow-primary/5 hover:border-primary/30 overflow-hidden"
               >
-                <span className="text-sm text-muted-foreground/50 font-mono font-medium shrink-0 pt-0.5">
+                {/* Giant watermark number */}
+                <div className="absolute -bottom-6 -right-6 text-[10rem] font-black text-muted-foreground/[0.03] group-hover:text-primary/[0.08] group-hover:-translate-y-4 group-hover:-translate-x-4 transition-all duration-700 pointer-events-none select-none leading-none">
                   {f.num}
-                </span>
-                <div>
-                  <h3 className="text-lg sm:text-xl font-semibold mb-1.5 group-hover:text-primary transition-colors">
+                </div>
+
+                <div className="relative z-10">
+                  <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-6 group-hover:scale-110 group-hover:bg-primary group-hover:text-primary-foreground group-hover:shadow-lg group-hover:shadow-primary/30 transition-all duration-500">
+                    <span className="text-xl font-bold text-primary group-hover:text-primary-foreground transition-colors">{f.num}</span>
+                  </div>
+                  <h3 className="text-2xl font-bold mb-4 group-hover:text-primary transition-colors">
                     {f.title}
                   </h3>
-                  <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+                  <p className="text-muted-foreground leading-relaxed text-sm sm:text-base">
                     {f.desc}
                   </p>
                 </div>
@@ -81,22 +86,27 @@ export default async function HomePage({
         <div className="w-full border-t" />
 
         {/* How it works */}
-        <section className="max-w-3xl mx-auto py-20 sm:py-28 px-4 text-center">
+        <section className="max-w-4xl mx-auto py-20 sm:py-28 px-4 text-center">
           <h2 className="text-sm font-medium text-muted-foreground tracking-widest uppercase mb-14">
             {t("steps")}
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-12 sm:gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-12 sm:gap-8 relative">
+            {/* Connecting line for steps */}
+            <div className="hidden sm:block absolute top-[28px] left-[15%] right-[15%] h-[1px] bg-border z-0" />
+            
             {[
               { num: "01", title: t("step01Title"), desc: t("step01Desc") },
               { num: "02", title: t("step02Title"), desc: t("step02Desc") },
               { num: "03", title: t("step03Title"), desc: t("step03Desc") },
             ].map((s) => (
-              <div key={s.num} className="flex flex-col items-center">
-                <span className="text-4xl font-bold text-muted-foreground/15 mb-3">
-                  {s.num}
-                </span>
-                <h3 className="text-base font-semibold mb-1.5">{s.title}</h3>
-                <p className="text-sm text-muted-foreground">{s.desc}</p>
+              <div key={s.num} className="group relative flex flex-col items-center bg-background z-10 px-4 transition-all duration-500 hover:-translate-y-2">
+                <div className="w-14 h-14 rounded-full bg-primary/5 border border-primary/10 flex items-center justify-center mb-6 group-hover:bg-primary group-hover:text-primary-foreground group-hover:shadow-lg group-hover:shadow-primary/20 transition-all duration-500">
+                  <span className="text-xl font-bold text-primary group-hover:text-primary-foreground transition-colors">
+                    {s.num}
+                  </span>
+                </div>
+                <h3 className="text-xl font-bold mb-3 group-hover:text-primary transition-colors">{s.title}</h3>
+                <p className="text-muted-foreground leading-relaxed">{s.desc}</p>
               </div>
             ))}
           </div>
@@ -106,14 +116,14 @@ export default async function HomePage({
         <div className="w-full border-t" />
 
         {/* CTA */}
-        <section className="flex flex-col items-center text-center py-20 sm:py-28">
+        <section className="flex flex-col items-center text-center py-20 sm:py-28 px-4">
           <h2 className="text-3xl sm:text-4xl font-bold mb-4 tracking-tight">
             {t("cta")}
           </h2>
-          <p className="text-muted-foreground mb-8 max-w-md">
+          <p className="text-muted-foreground text-base sm:text-lg mb-10 max-w-lg">
             {t("ctaDesc")}
           </p>
-          <Button size="lg" className="rounded-full px-10 text-base h-12 shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-all duration-300 hover:scale-105" asChild>
+          <Button size="lg" className="rounded-full px-12 text-base sm:text-lg h-14 shadow-md hover:shadow-xl hover:shadow-primary/20 transition-all duration-300 hover:-translate-y-1" asChild>
             <Link href="/register">{t("startNow")}</Link>
           </Button>
         </section>
