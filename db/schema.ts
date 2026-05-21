@@ -91,3 +91,37 @@ export type VerificationCode = typeof verificationCodes.$inferSelect;
 export type NewVerificationCode = typeof verificationCodes.$inferInsert;
 export type LongtermCompletion = typeof longtermCompletions.$inferSelect;
 export type NewLongtermCompletion = typeof longtermCompletions.$inferInsert;
+
+export const agentConversations = pgTable("agent_conversations", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  planId: text("plan_id").notNull(),
+  title: text("title").notNull(),
+  mode: text("mode").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}, (table) => ({
+  userIdIdx: index("agent_conversations_user_id_idx").on(table.userId),
+  planIdIdx: index("agent_conversations_plan_id_idx").on(table.planId),
+}));
+
+export const agentMessages = pgTable("agent_messages", {
+  id: text("id").primaryKey(),
+  conversationId: text("conversation_id").notNull(),
+  role: text("role").notNull(), // 'user' | 'assistant'
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}, (table) => ({
+  conversationIdIdx: index("agent_messages_conversation_id_idx").on(table.conversationId),
+}));
+
+export type AgentConversation = typeof agentConversations.$inferSelect;
+export type NewAgentConversation = typeof agentConversations.$inferInsert;
+export type AgentMessage = typeof agentMessages.$inferSelect;
+export type NewAgentMessage = typeof agentMessages.$inferInsert;

@@ -15,11 +15,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { AddTaskDialog } from "./add-task-dialog";
 import { BulkImportDialog } from "./bulk-import-dialog";
+import { AgentDialog } from "@/features/agent/components/agent-dialog";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowRight,
+  BrainCircuit,
   Download,
   FileSpreadsheet,
   Loader2,
@@ -81,8 +83,10 @@ export function PlanDashboardActionsProvider({
 }: PlanDashboardActionsProviderProps) {
   const tCommon = useTranslations("common");
   const tTask = useTranslations("task");
+  const tAgent = useTranslations("agent");
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
   const [postponeOpen, setPostponeOpen] = useState(false);
   const [postponing, setPostponing] = useState(false);
   const [advanceOpen, setAdvanceOpen] = useState(false);
@@ -215,6 +219,19 @@ export function PlanDashboardActionsProvider({
         defaultDate={addTaskDate}
       />
       <BulkImportDialog planId={planId} open={importOpen} onOpenChange={setImportOpen} onRefresh={onRefresh} />
+      <AgentDialog planId={planId} open={agentOpen} onOpenChange={setAgentOpen} onRefresh={onRefresh} />
+      <Button
+        type="button"
+        onClick={() => setAgentOpen(true)}
+        className="fixed bottom-6 right-6 z-40 h-14 rounded-full px-6 bg-primary text-primary-foreground shadow-xl shadow-primary/25 hover:shadow-2xl hover:shadow-primary/40 border-none transition-all hover:scale-105 hover:-translate-y-1 flex items-center gap-2.5 text-base font-semibold group ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        aria-label={tAgent("entry")}
+      >
+        <div className="relative">
+          <BrainCircuit className="h-5 w-5 transition-transform group-hover:scale-110 group-hover:-rotate-12 relative z-10" />
+          <span className="absolute inset-0 rounded-full bg-primary-foreground/20 animate-ping opacity-75"></span>
+        </div>
+        <span>{tAgent("entry")}</span>
+      </Button>
 
       <AlertDialog open={postponeOpen} onOpenChange={setPostponeOpen}>
         <AlertDialogContent>

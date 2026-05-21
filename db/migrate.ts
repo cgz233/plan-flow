@@ -107,6 +107,35 @@ async function migrate() {
   `);
   console.log("✓ Created index on verification_codes (email, purpose, code)");
 
+  // 5. Create agent_conversations table
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS agent_conversations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      plan_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS agent_conversations_user_id_idx ON agent_conversations (user_id);
+    CREATE INDEX IF NOT EXISTS agent_conversations_plan_id_idx ON agent_conversations (plan_id);
+  `);
+  console.log("✓ Created agent_conversations table and indexes");
+
+  // 6. Create agent_messages table
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS agent_messages (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS agent_messages_conversation_id_idx ON agent_messages (conversation_id);
+  `);
+  console.log("✓ Created agent_messages table and indexes");
+
   console.log("\nMigration complete! Existing data is preserved.");
   await pool.end();
 }
