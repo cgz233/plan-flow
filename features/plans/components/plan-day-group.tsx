@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { SortableTaskItem } from "./sortable-task-item";
+import { TaskItem } from "./task-item";
 import { CelebrationEffect } from "./celebration-effect";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
@@ -13,23 +14,10 @@ import { format, parseISO } from "date-fns";
 import { zhCN, enUS } from "date-fns/locale";
 import type { PlanTask } from "@/db/schema";
 import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  arrayMove,
   SortableContext,
-  sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { updateTaskOrder } from "@/app/actions/tasks";
-import { toast } from "sonner";
+import { useDroppable } from "@dnd-kit/core";
 
 interface PlanDayGroupProps {
   date: string;
@@ -38,16 +26,23 @@ interface PlanDayGroupProps {
   onRefresh?: () => Promise<void>;
   longtermCompletionsMap?: Record<string, Record<string, { dailyNote: string | null }>>;
   onAddTask?: (date: string) => void;
+  isDragOverDate?: boolean;
 }
 
-export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh, longtermCompletionsMap = {}, onAddTask }: PlanDayGroupProps) {
+export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh, longtermCompletionsMap = {}, onAddTask, isDragOverDate = false }: PlanDayGroupProps) {
   const t = useTranslations("plan");
-  const tCommon = useTranslations("common");
   const locale = useLocale();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [showCelebration, setShowCelebration] = useState(false);
   const [localTasks, setLocalTasks] = useState(tasks);
   const [isMounted, setIsMounted] = useState(false);
+  const { setNodeRef, isOver } = useDroppable({
+    id: `day:${date}`,
+    data: {
+      type: "day",
+      date,
+    },
+  });
 
   useEffect(() => {
     setIsMounted(true);
@@ -81,6 +76,7 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
   const dateFnsLocale = locale === "zh" ? zhCN : enUS;
   const formattedDate = format(parseISO(date), "M月d日 EEEE", { locale: dateFnsLocale });
   const isAllCompleted = totalTasks > 0 && completedTasks === totalTasks;
+  const isDragTarget = isOver || isDragOverDate;
 
   // Trigger celebration when today's tasks transition to all completed
   useEffect(() => {
@@ -92,44 +88,8 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
     prevAllCompletedRef.current = isAllCompleted;
   }, [isAllCompleted, isToday]);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        delay: 200,
-        tolerance: 5,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: 250,
-        tolerance: 5,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
-
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (over && active.id !== over.id) {
-      const oldIndex = localTasks.findIndex((i) => i.id === active.id);
-      const newIndex = localTasks.findIndex((i) => i.id === over.id);
-      const newItems = arrayMove(localTasks, oldIndex, newIndex);
-      
-      setLocalTasks(newItems);
-      
-      // Save to backend
-      updateTaskOrder(newItems.map(i => i.id))
-        .then(() => onRefresh?.())
-        .catch(() => {
-           toast.error(tCommon("loading"));
-        });
-    }
-  };
-
   return (
-    <Card className={`relative transition-all duration-300 ${
+    <Card ref={setNodeRef} className={`relative origin-center transition-all duration-200 ease-out ${
       isToday ? "border-primary/60 shadow-sm ring-1 ring-primary/20 bg-primary/[0.02]" : ""
     } ${
       isPast ? "opacity-80 bg-muted/30 border-dashed" : ""
@@ -139,6 +99,8 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
       isAllCompleted && !isToday && !isPast ? "border-green-300 bg-green-50/40" : ""
     } ${
       isAllCompleted && isPast ? "border-green-200/60 bg-green-50/20 border-dashed opacity-85" : ""
+    } ${
+      isDragTarget ? "scale-[1.015] shadow-lg ring-2 ring-primary/40" : ""
     }`}>
       {showCelebration && <CelebrationEffect />}
       <CardHeader
@@ -191,31 +153,33 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
         <CardContent>
           <div className="space-y-4 sm:space-y-3">
             {isMounted ? (
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-              >
                 <SortableContext
-                  items={localTasks.map(t => t.id)}
+                  items={localTasks.filter((task) => task.taskType === "daily").map(t => t.id)}
                   strategy={verticalListSortingStrategy}
                 >
-                  {localTasks.map((task, index) => (
+                  {localTasks.map((task, index) => task.taskType === "daily" ? (
                     <SortableTaskItem
+                      key={`${task.id}-${date}`}
+                      task={task}
+                      date={date}
+                      displayIndex={index + 1}
+                      onRefresh={onRefresh}
+                    />
+                  ) : (
+                    <TaskItem
                       key={`${task.id}-${date}`}
                       task={task}
                       displayIndex={index + 1}
                       onRefresh={onRefresh}
-                      longtermCompletedToday={task.taskType === "longterm" ? !!longtermCompletionsMap[task.id]?.[date] : undefined}
-                      longtermDailyNote={task.taskType === "longterm" ? longtermCompletionsMap[task.id]?.[date]?.dailyNote : undefined}
-                      longtermDate={task.taskType === "longterm" ? date : undefined}
+                      longtermCompletedToday={!!longtermCompletionsMap[task.id]?.[date]}
+                      longtermDailyNote={longtermCompletionsMap[task.id]?.[date]?.dailyNote}
+                      longtermDate={date}
                     />
                   ))}
                 </SortableContext>
-              </DndContext>
             ) : (
               localTasks.map((task, index) => (
-                <SortableTaskItem
+                <TaskItem
                   key={`${task.id}-${date}`}
                   task={task}
                   displayIndex={index + 1}

@@ -8,6 +8,7 @@ import type { PlanTask } from "@/db/schema";
 interface SortableTaskItemProps {
   task: PlanTask;
   displayIndex: number;
+  date: string;
   onRefresh?: () => Promise<void>;
   longtermCompletedToday?: boolean;
   longtermDailyNote?: string | null;
@@ -23,7 +24,14 @@ export function SortableTaskItem(props: SortableTaskItemProps) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: props.task.id });
+  } = useSortable({
+    id: props.task.id,
+    data: {
+      type: "task",
+      date: props.date,
+      taskType: props.task.taskType,
+    },
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),

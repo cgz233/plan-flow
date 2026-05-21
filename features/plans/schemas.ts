@@ -43,6 +43,13 @@ export const moveTaskDateSchema = z.object({
   direction: z.enum(["forward", "backward"]),
 });
 
+export const moveTaskToDateSchema = z.object({
+  taskId: z.string().min(1),
+  targetDate: z.string().min(1),
+  targetTaskIds: z.array(z.string().min(1)),
+  sourceTaskIds: z.array(z.string().min(1)).optional(),
+});
+
 export const completeLongtermTaskSchema = z.object({
   taskId: z.string().min(1),
   date: z.string().min(1),
@@ -71,5 +78,6 @@ export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type UpdateTaskProgressInput = z.infer<typeof updateTaskProgressSchema>;
 export type ToggleTaskCompleteInput = z.infer<typeof toggleTaskCompleteSchema>;
 export type MoveTaskDateInput = z.infer<typeof moveTaskDateSchema>;
+export type MoveTaskToDateInput = z.infer<typeof moveTaskToDateSchema>;
 export type CompleteLongtermTaskInput = z.infer<typeof completeLongtermTaskSchema>;
 export type BulkCreateTasksInput = z.infer<typeof bulkCreateTasksSchema>;

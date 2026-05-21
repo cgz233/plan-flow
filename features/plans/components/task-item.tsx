@@ -21,9 +21,9 @@ import { ProgressSelector } from "./progress-selector";
 import { TaskEditDialog } from "./task-edit-dialog";
 import { TaskViewDialog } from "./task-view-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { updateTaskProgress, deleteTask, moveTaskDate, completeLongtermTask, uncompleteLongtermTask } from "@/app/actions/tasks";
+import { updateTaskProgress, deleteTask, completeLongtermTask, uncompleteLongtermTask } from "@/app/actions/tasks";
 import { toast } from "sonner";
-import { Check, Trash2, Loader2, Pencil, ChevronUp, ChevronDown, CalendarClock, X } from "lucide-react";
+import { Check, Trash2, Loader2, Pencil, CalendarClock, X } from "lucide-react";
 import type { PlanTask } from "@/db/schema";
 
 interface TaskItemProps {
@@ -117,21 +117,6 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
       await onRefresh?.();
     } catch {
       setOptimisticLongtermDone(true);
-      toast.error(tCommon("loading"));
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleMoveDate = async (direction: "forward" | "backward") => {
-    setIsLoading(true);
-    try {
-      const result = await moveTaskDate(task.id, direction);
-      if (result.success) {
-        toast.success(t("moved", { date: result.newDate }));
-        await onRefresh?.();
-      }
-    } catch {
       toast.error(tCommon("loading"));
     } finally {
       setIsLoading(false);
@@ -476,29 +461,6 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         )}
 
         <div className="flex items-center gap-1 shrink-0 ml-2">
-          <div className="flex flex-col items-center justify-center gap-0.5 mr-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => handleMoveDate("backward")}
-              disabled={isLoading}
-              className="h-4 w-6 text-muted-foreground hover:text-foreground opacity-60 hover:opacity-100 rounded-sm"
-              title={t("moveBackward")}
-            >
-              <ChevronUp className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => handleMoveDate("forward")}
-              disabled={isLoading}
-              className="h-4 w-6 text-muted-foreground hover:text-foreground opacity-60 hover:opacity-100 rounded-sm"
-              title={t("moveForward")}
-            >
-              <ChevronDown className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-
           <Button
             variant="ghost"
             size="icon"

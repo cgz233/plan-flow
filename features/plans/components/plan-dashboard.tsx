@@ -8,8 +8,28 @@ import { Badge } from "@/components/ui/badge";
 import { ChevronDown, ChevronRight, Loader2, Plus } from "lucide-react";
 import { format } from "date-fns";
 import { getTasksByDateRange } from "@/app/actions/plans";
+import { moveTaskToDate, updateTaskOrder } from "@/app/actions/tasks";
 import type { PlanTask } from "@/db/schema";
 import { usePlanDashboardActions } from "./plan-dashboard-actions";
+import { TaskItem } from "./task-item";
+import {
+  DndContext,
+  DragEndEvent,
+  DragOverlay,
+  DragOverEvent,
+  DragStartEvent,
+  KeyboardSensor,
+  pointerWithin,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  sortableKeyboardCoordinates,
+} from "@dnd-kit/sortable";
+import { toast } from "sonner";
 
 interface PastDateSummary {
   date: string;
@@ -60,7 +80,20 @@ export function PlanDashboard({
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [localLongtermCompletionsMap, setLocalLongtermCompletionsMap] = useState(longtermCompletionsMap);
+  const [taskOverrides, setTaskOverrides] = useState<Record<string, PlanTask[]>>({});
+  const [activeDragTask, setActiveDragTask] = useState<{
+    task: PlanTask;
+    date: string;
+    displayIndex: number;
+  } | null>(null);
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
+  const taskOverridesRef = useRef<Record<string, PlanTask[]>>({});
+  const lastDropTargetRef = useRef<{ date: string; overId: string } | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    taskOverridesRef.current = taskOverrides;
+  }, [taskOverrides]);
 
   useEffect(() => {
     setLocalLongtermCompletionsMap(longtermCompletionsMap);
@@ -107,6 +140,218 @@ export function PlanDashboard({
   // Future tasks grouped (initial batch)
   const futureGrouped = groupByDate(futureTasks);
   const futureDates = Array.from(futureGrouped.keys()).sort();
+
+  const baseTasksByDate = new Map<string, PlanTask[]>();
+  for (const group of expandedPastDates) {
+    baseTasksByDate.set(group.date, group.tasks);
+  }
+  for (const date of todayDates) {
+    baseTasksByDate.set(date, todayGrouped.get(date) || []);
+  }
+  for (const date of futureDates) {
+    baseTasksByDate.set(date, futureGrouped.get(date) || []);
+  }
+  for (const group of futureLoadedGroups) {
+    baseTasksByDate.set(group.date, group.tasks);
+  }
+
+  const getDisplayTasks = useCallback((date: string, fallback: PlanTask[]) => {
+    return taskOverrides[date] || fallback;
+  }, [taskOverrides]);
+
+  const getCurrentTasksForDate = useCallback((date: string) => {
+    return taskOverrides[date] || baseTasksByDate.get(date) || [];
+  }, [baseTasksByDate, taskOverrides]);
+
+  const getTasksForDate = useCallback((date: string, overrides: Record<string, PlanTask[]>) => {
+    return overrides[date] || baseTasksByDate.get(date) || [];
+  }, [baseTasksByDate]);
+
+  const clearTaskOverridesSoon = useCallback((dates: string[]) => {
+    window.setTimeout(() => {
+      setTaskOverrides((prev) => {
+        const next = { ...prev };
+        for (const date of dates) {
+          delete next[date];
+        }
+        return next;
+      });
+    }, 120);
+  }, []);
+
+  const insertTaskByDropTarget = (
+    targetTasks: PlanTask[],
+    task: PlanTask,
+    overId: string,
+    targetDate: string
+  ) => {
+    const targetWithoutActive = targetTasks.filter((item) => item.id !== task.id);
+    const overIndex = overId === `day:${targetDate}`
+      ? targetWithoutActive.findIndex((item) => item.taskType === "longterm")
+      : targetWithoutActive.findIndex((item) => item.id === overId);
+    const insertIndex = overIndex === -1 ? targetWithoutActive.length : overIndex;
+
+    return [
+      ...targetWithoutActive.slice(0, insertIndex),
+      { ...task, planDate: targetDate },
+      ...targetWithoutActive.slice(insertIndex),
+    ];
+  };
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        delay: 200,
+        tolerance: 5,
+      },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        delay: 250,
+        tolerance: 5,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const getOverDate = (event: DragEndEvent | DragOverEvent) => {
+    const overData = event.over?.data.current;
+    if (overData?.type === "day" && typeof overData.date === "string") {
+      return overData.date;
+    }
+    if (overData?.type === "task" && typeof overData.date === "string") {
+      return overData.date;
+    }
+    return null;
+  };
+
+  const handleDragStart = (event: DragStartEvent) => {
+    if (event.active.data.current?.taskType !== "daily") return;
+
+    const sourceDate = event.active.data.current?.date;
+    if (typeof sourceDate !== "string") return;
+
+    const sourceTasks = getCurrentTasksForDate(sourceDate);
+    const activeIndex = sourceTasks.findIndex((task) => task.id === event.active.id);
+    const activeTask = sourceTasks[activeIndex];
+
+    if (!activeTask) return;
+
+    setActiveDragTask({
+      task: activeTask,
+      date: sourceDate,
+      displayIndex: activeIndex + 1,
+    });
+    setDragOverDate(sourceDate);
+    lastDropTargetRef.current = { date: sourceDate, overId: String(event.active.id) };
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
+    if (event.active.data.current?.taskType !== "daily") return;
+
+    const targetDate = getOverDate(event);
+    setDragOverDate(targetDate);
+    if (targetDate && event.over) {
+      lastDropTargetRef.current = { date: targetDate, overId: String(event.over.id) };
+    }
+  };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    const draggedTask = activeDragTask;
+    const latestTaskOverrides = taskOverridesRef.current;
+    const lastDropTarget = lastDropTargetRef.current;
+    setActiveDragTask(null);
+    setDragOverDate(null);
+    lastDropTargetRef.current = null;
+
+    const activeTaskType = active.data.current?.taskType;
+    if (activeTaskType !== "daily") return;
+
+    const sourceDate = active.data.current?.date;
+    const eventTargetDate = getOverDate(event);
+    const targetDate = eventTargetDate || lastDropTarget?.date;
+    if (typeof sourceDate !== "string" || !targetDate) return;
+
+    const activeId = String(active.id);
+    const overId = over ? String(over.id) : lastDropTarget?.overId || `day:${targetDate}`;
+    const targetTasks = getTasksForDate(targetDate, latestTaskOverrides);
+    const activeTask = targetTasks.find((task) => task.id === activeId)
+      || draggedTask?.task
+      || getTasksForDate(sourceDate, latestTaskOverrides).find((task) => task.id === activeId);
+    if (!activeTask) return;
+
+    const finalTargetTasks = targetTasks.some((task) => task.id === activeId)
+      ? targetTasks
+      : insertTaskByDropTarget(targetTasks, activeTask, overId, targetDate);
+    const sourceRemainingTasks = sourceDate === targetDate
+      ? finalTargetTasks
+      : getTasksForDate(sourceDate, latestTaskOverrides).filter((task) => task.id !== activeId);
+
+    if (sourceDate === targetDate) {
+      if (overId === `day:${targetDate}` || activeId === overId) return;
+
+      const oldIndex = targetTasks.findIndex((task) => task.id === activeId);
+      const newIndex = targetTasks.findIndex((task) => task.id === overId);
+      if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
+
+      const reorderedTasks = arrayMove(targetTasks, oldIndex, newIndex);
+      const dailyTaskIds = reorderedTasks
+        .filter((task) => task.taskType === "daily")
+        .map((task) => task.id);
+
+      setTaskOverrides((prev) => ({ ...prev, [sourceDate]: reorderedTasks }));
+
+      try {
+        await updateTaskOrder(dailyTaskIds);
+        await handleRefreshLocal();
+        clearTaskOverridesSoon([sourceDate]);
+      } catch {
+        setTaskOverrides((prev) => {
+          const next = { ...prev };
+          delete next[sourceDate];
+          return next;
+        });
+        toast.error(t("loadFailed"));
+      }
+      return;
+    }
+
+    const targetDailyTaskIds = finalTargetTasks
+      .filter((task) => task.taskType === "daily")
+      .map((task) => task.id);
+    const sourceDailyTaskIds = sourceRemainingTasks
+      .filter((task) => task.taskType === "daily")
+      .map((task) => task.id);
+
+    setTaskOverrides((prev) => ({
+      ...prev,
+      [sourceDate]: sourceRemainingTasks,
+      [targetDate]: finalTargetTasks,
+    }));
+
+    try {
+      const result = await moveTaskToDate({
+        taskId: String(active.id),
+        targetDate,
+        targetTaskIds: targetDailyTaskIds,
+        sourceTaskIds: sourceDailyTaskIds,
+      });
+      toast.success(tTask("moved", { date: result.newDate }));
+      await handleRefreshLocal();
+      clearTaskOverridesSoon([sourceDate, targetDate]);
+    } catch {
+      setTaskOverrides((prev) => {
+        const next = { ...prev };
+        delete next[sourceDate];
+        delete next[targetDate];
+        return next;
+      });
+      toast.error(t("loadFailed"));
+    }
+  };
 
   // Handle expand past tasks: load filtered past dates
   const handleExpandPast = useCallback(async (filter?: number | "all") => {
@@ -232,6 +477,19 @@ export function PlanDashboard({
   const isEmpty = pastSummaries.length === 0 && todayTasks.length === 0 && futureTasks.length === 0;
 
   return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={pointerWithin}
+      onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => {
+        setActiveDragTask(null);
+        setDragOverDate(null);
+        lastDropTargetRef.current = null;
+        setTaskOverrides({});
+      }}
+    >
     <div className="space-y-6">
       {/* Past tasks: collapsed summary */}
       {pastSummaries.length > 0 && (
@@ -291,10 +549,11 @@ export function PlanDashboard({
             <PlanDayGroup
               key={group.date}
               date={group.date}
-              tasks={group.tasks}
+              tasks={getDisplayTasks(group.date, group.tasks)}
               defaultCollapsed={false}
               onRefresh={handleRefreshLocal}
               longtermCompletionsMap={localLongtermCompletionsMap}
+              isDragOverDate={dragOverDate === group.date}
               onAddTask={(d) => {
                 openAddTask(d);
               }}
@@ -311,10 +570,11 @@ export function PlanDashboard({
             <PlanDayGroup
               key={date}
               date={date}
-              tasks={dateTasks}
+              tasks={getDisplayTasks(date, dateTasks)}
               defaultCollapsed={false}
               onRefresh={handleRefreshLocal}
               longtermCompletionsMap={localLongtermCompletionsMap}
+              isDragOverDate={dragOverDate === date}
               onAddTask={(d) => {
                 openAddTask(d);
               }}
@@ -343,10 +603,11 @@ export function PlanDashboard({
           <PlanDayGroup
             key={date}
             date={date}
-            tasks={dateTasks}
+            tasks={getDisplayTasks(date, dateTasks)}
             defaultCollapsed={false}
             onRefresh={handleRefreshLocal}
             longtermCompletionsMap={localLongtermCompletionsMap}
+            isDragOverDate={dragOverDate === date}
             onAddTask={(d) => {
               openAddTask(d);
             }}
@@ -359,10 +620,11 @@ export function PlanDashboard({
         <PlanDayGroup
           key={group.date}
           date={group.date}
-          tasks={group.tasks}
+          tasks={getDisplayTasks(group.date, group.tasks)}
           defaultCollapsed={false}
           onRefresh={handleRefreshLocal}
           longtermCompletionsMap={localLongtermCompletionsMap}
+          isDragOverDate={dragOverDate === group.date}
           onAddTask={(d) => {
             openAddTask(d);
           }}
@@ -383,5 +645,17 @@ export function PlanDashboard({
       )}
 
     </div>
+    <DragOverlay dropAnimation={null}>
+      {activeDragTask ? (
+        <div className="w-[min(720px,calc(100vw-2rem))] cursor-grabbing opacity-95 shadow-2xl">
+          <TaskItem
+            task={activeDragTask.task}
+            displayIndex={activeDragTask.displayIndex}
+            longtermDate={activeDragTask.date}
+          />
+        </div>
+      ) : null}
+    </DragOverlay>
+    </DndContext>
   );
 }

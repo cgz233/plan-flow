@@ -8,6 +8,7 @@ import {
   createTaskSchema,
   updateTaskSchema,
   moveTaskDateSchema,
+  moveTaskToDateSchema,
   completeLongtermTaskSchema,
 } from "@/features/plans/schemas";
 import { generateId } from "@/lib/utils";
@@ -281,6 +282,92 @@ export async function updateTaskOrder(taskIds: string[]) {
 
   revalidatePath("/");
   return { success: true };
+}
+
+export async function moveTaskToDate(input: {
+  taskId: string;
+  targetDate: string;
+  targetTaskIds: string[];
+  sourceTaskIds?: string[];
+}) {
+  const user = await requireUser();
+  const validated = moveTaskToDateSchema.parse(input);
+
+  const taskData = await verifyTaskOwnership(validated.taskId, user.id);
+  const task = taskData.plan_tasks;
+
+  if (task.taskType !== "daily") {
+    throw new Error("只有每日任务支持拖拽移动日期");
+  }
+
+  const targetTaskIds = Array.from(new Set(validated.targetTaskIds));
+  const sourceTaskIds = Array.from(new Set(validated.sourceTaskIds || []));
+  const idsToVerify = Array.from(new Set([validated.taskId, ...targetTaskIds, ...sourceTaskIds]));
+
+  const ownedTasks = await db
+    .select({
+      id: planTasks.id,
+      planId: planTasks.planId,
+      taskType: planTasks.taskType,
+    })
+    .from(planTasks)
+    .innerJoin(plans, eq(planTasks.planId, plans.id))
+    .where(and(inArray(planTasks.id, idsToVerify), eq(plans.userId, user.id)));
+
+  const ownedTaskMap = new Map(ownedTasks.map((ownedTask) => [ownedTask.id, ownedTask]));
+  const allIdsAreOwnedByPlan = idsToVerify.every((taskId) => {
+    const ownedTask = ownedTaskMap.get(taskId);
+    return ownedTask && ownedTask.planId === task.planId;
+  });
+
+  if (!allIdsAreOwnedByPlan) {
+    throw new Error("任务不存在或无权操作");
+  }
+
+  const movedTargetIds = targetTaskIds.includes(validated.taskId)
+    ? targetTaskIds
+    : [...targetTaskIds, validated.taskId];
+
+  const targetSortOrderCases = movedTargetIds.map((taskId, index) =>
+    sql`WHEN ${taskId} THEN ${index}`
+  );
+
+  await db.execute(sql`
+    UPDATE plan_tasks
+    SET plan_date = CASE
+        WHEN id = ${validated.taskId} THEN ${validated.targetDate}
+        ELSE plan_date
+      END,
+      sort_order = CASE id
+        ${sql.join(targetSortOrderCases, sql` `)}
+        ELSE sort_order
+      END,
+      updated_at = NOW()
+    WHERE id IN (${sql.join(movedTargetIds.map((taskId) => sql`${taskId}`), sql`, `)})
+      AND plan_id = ${task.planId}
+      AND task_type = 'daily'
+  `);
+
+  if (sourceTaskIds.length > 0) {
+    const sourceSortOrderCases = sourceTaskIds.map((taskId, index) =>
+      sql`WHEN ${taskId} THEN ${index}`
+    );
+
+    await db.execute(sql`
+      UPDATE plan_tasks
+      SET sort_order = CASE id
+        ${sql.join(sourceSortOrderCases, sql` `)}
+        ELSE sort_order
+      END,
+      updated_at = NOW()
+      WHERE id IN (${sql.join(sourceTaskIds.map((taskId) => sql`${taskId}`), sql`, `)})
+        AND plan_id = ${task.planId}
+        AND task_type = 'daily'
+    `);
+  }
+
+  revalidatePath("/");
+  return { success: true, newDate: validated.targetDate };
 }
 
 export async function completeLongtermTask(taskId: string, date: string, dailyNote?: string) {
