@@ -126,7 +126,7 @@
   "agent": {
     "title": "Planning Assistant(Beta)",
     "badge": "Agent",
-    "entry": "Assistant(Beta)",
+    "entry": "Assistant",
     "description": "Analyzes today, recent completion, and upcoming tasks, then suggests actions you can confirm.",
     "modePlan": "Today's Plan",
     "modeBreakdown": "Task Breakdown",

@@ -6,6 +6,7 @@ import { buildPlanAgentContext } from "@/features/agent/lib/context-builder";
 import { getAgentModel } from "@/features/agent/lib/model";
 import { buildAgentPrompt, getAgentSystemPrompt } from "@/features/agent/prompts";
 import {
+  AGENT_MAX_ACTIONS,
   agentAdviceSchema,
   applyAgentActionsSchema,
   applyAgentTaskDraftsSchema,
@@ -16,9 +17,16 @@ import {
 } from "@/features/agent/schemas";
 import { requireUser } from "@/lib/auth";
 import { generateId } from "@/lib/utils";
-import { extractJsonMiddleware, generateText, Output, wrapLanguageModel } from "ai";
+import { generateText } from "ai";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+
+const DEFAULT_AGENT_MAX_OUTPUT_TOKENS = 12000;
+
+function getAgentMaxOutputTokens() {
+  const value = Number(process.env.PLANFLOW_AGENT_MAX_OUTPUT_TOKENS);
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_AGENT_MAX_OUTPUT_TOKENS;
+}
 
 export async function getPlanTaskMap(planId: string) {
   const user = await requireUser();
@@ -49,7 +57,10 @@ function truncate(value: string, maxLength: number) {
 }
 
 function normalizeAgentAdvice(value: unknown, defaultDate: string): AgentAdvice | null {
-  if (!isRecord(value)) return null;
+  if (!isRecord(value)) {
+    const parsedValue = agentAdviceSchema.safeParse(value);
+    return parsedValue.success ? parsedValue.data : null;
+  }
 
   const rawFocusItems = Array.isArray(value.focusItems) ? value.focusItems : [];
   const rawSuggestedTasks = Array.isArray(value.suggestedTasks) ? value.suggestedTasks : [];
@@ -122,12 +133,12 @@ function normalizeAgentAdvice(value: unknown, defaultDate: string): AgentAdvice 
       };
     }).filter((task) => task.title && task.reason),
     suggestedActions: [
-      ...rawSuggestedActions.slice(0, 8).map((action) => normalizeAgentAction(action, defaultDate)),
+      ...rawSuggestedActions.slice(0, AGENT_MAX_ACTIONS).map((action) => normalizeAgentAction(action, defaultDate)),
       ...rawSuggestedTasks.slice(0, 6).map((task) => {
         const normalizedTask = normalizeCreateTaskAction(task, defaultDate);
         return normalizedTask ? { ...normalizedTask, type: "createTask" as const } : null;
       }),
-    ].filter((action): action is AgentAction => !!action).slice(0, 8),
+    ].filter((action): action is AgentAction => !!action).slice(0, AGENT_MAX_ACTIONS),
     rescheduleNote: typeof value.rescheduleNote === "string" ? truncate(value.rescheduleNote, 300) : undefined,
   };
 
@@ -204,24 +215,65 @@ function parseAdviceFromError(error: unknown, defaultDate: string) {
   const text = isRecord(error) && typeof error.text === "string" ? error.text : null;
   if (!text) return null;
 
+  return parseAdviceFromText(text, defaultDate);
+}
+
+function parseAdviceFromText(text: string, defaultDate: string) {
   try {
-    return normalizeAgentAdvice(JSON.parse(text), defaultDate);
+    const trimmed = text.trim();
+    const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    const candidate = fenced ? fenced[1].trim() : trimmed;
+    let parsedJson: unknown;
+
+    try {
+      parsedJson = JSON.parse(candidate);
+    } catch {
+      const objectStart = candidate.indexOf("{");
+      const objectEnd = candidate.lastIndexOf("}");
+      if (objectStart < 0 || objectEnd <= objectStart) return null;
+      parsedJson = JSON.parse(candidate.slice(objectStart, objectEnd + 1));
+    }
+
+    return normalizeAgentAdvice(parsedJson, defaultDate);
   } catch {
     return null;
   }
 }
 
+function fallbackAdviceFromText(text: string): AgentAdvice | null {
+  const cleaned = text
+    .replace(/^```(?:json)?/i, "")
+    .replace(/```$/i, "")
+    .trim();
+
+  if (
+    !cleaned ||
+    cleaned.includes("系统提示词") ||
+    cleaned.includes("开发者指令") ||
+    cleaned.includes("schema") ||
+    cleaned.includes("JSON Schema") ||
+    cleaned.includes("system prompt")
+  ) {
+    return null;
+  }
+
+  return {
+    message: cleaned,
+    suggestedActions: [],
+  };
+}
+
 export async function generatePlanAgentAdvice(input: {
   planId: string;
   locale?: "zh" | "en";
-  mode?: "today" | "breakdown" | "review";
+  mode?: "plan" | "breakdown" | "procrastination" | "review";
   preference?: string;
 }) {
   const user = await requireUser();
   const validated = generateAgentAdviceSchema.parse({
     planId: input.planId,
     locale: input.locale || "zh",
-    mode: input.mode || "today",
+    mode: input.mode || "plan",
     preference: input.preference || undefined,
   });
 
@@ -232,22 +284,31 @@ export async function generatePlanAgentAdvice(input: {
 
   try {
     const result = await generateText({
-      model: wrapLanguageModel({
-        model: getAgentModel(),
-        middleware: extractJsonMiddleware(),
-      }),
-      system: getAgentSystemPrompt(validated.locale),
-      prompt: buildAgentPrompt(context, {
-        mode: validated.mode,
-        preference: validated.preference,
-      }),
-      output: Output.object({
-        schema: agentAdviceSchema,
-      }),
-      maxOutputTokens: 1800,
+      model: getAgentModel(),
+      system: [
+        getAgentSystemPrompt(validated.locale),
+        "只返回一个合法 JSON 对象，不要使用 Markdown 代码块，不要在 JSON 外输出解释、注释或多余文本。",
+        '根对象必须是：{ "message": string, "suggestedActions": array }。',
+        `当用户要求完整多日计划时，suggestedActions 最多可以包含 ${AGENT_MAX_ACTIONS} 个操作。`,
+        "不要把序列化后的 JSON 放进 message；message 必须是自然语言 Markdown 文本，suggestedActions 必须是真正的 JSON 数组。",
+      ].join("\n\n"),
+      prompt: [
+        buildAgentPrompt(context, {
+          mode: validated.mode,
+          preference: validated.preference,
+        }),
+        "",
+        "再次强调：只输出 JSON 对象。",
+      ].join("\n"),
+      maxOutputTokens: getAgentMaxOutputTokens(),
     });
 
-    const advice = result.output;
+    const advice = parseAdviceFromText(result.text, context.today);
+    if (!advice) {
+      const fallbackAdvice = fallbackAdviceFromText(result.text);
+      if (fallbackAdvice) return { success: true, advice: fallbackAdvice };
+      throw new Error("AGENT_JSON_PARSE_FAILED");
+    }
     
     const taskMap = new Map<string, string>();
     context.todayTasks.forEach(t => taskMap.set(t.id, t.title));
@@ -453,8 +514,6 @@ export async function applyAgentActions(input: { planId: string; actions: AgentA
 
   return { success: true, count: appliedCount };
 }
-
-import { desc } from "drizzle-orm";
 
 export async function getAgentConversations(planId: string) {
   const user = await requireUser();

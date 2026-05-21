@@ -126,7 +126,7 @@
   "agent": {
     "title": "计划助理(Beta)",
     "badge": "Agent",
-    "entry": "助理(Beta)",
+    "entry": "助理",
     "description": "分析今天、近期完成情况和未来任务，给出可确认的执行建议。",
     "modePlan": "今日规划",
     "modeBreakdown": "任务拆解",

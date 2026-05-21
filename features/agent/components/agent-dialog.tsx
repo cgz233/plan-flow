@@ -3,11 +3,10 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { applyAgentActions, getPlanTaskMap, getAgentConversations, getAgentMessages, deleteAgentConversation } from "@/app/actions/agent";
-import { agentAdviceSchema, type AgentAction } from "@/features/agent/schemas";
+import { type AgentAction, type AgentAdvice } from "@/features/agent/schemas";
 import { generateId } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { experimental_useObject as useObject } from "@ai-sdk/react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -55,44 +54,38 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
   const [chatMessages, setChatMessages] = useState<{ role: string; content: string }[]>([]);
   const [chatInput, setChatInput] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
+  const pollingRef = useRef(false);
 
   // History State
   const [conversations, setConversations] = useState<any[]>([]);
   const [conversationId, setConversationId] = useState<string>("");
   const [historicalAdvice, setHistoricalAdvice] = useState<any | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [adviceFromStream, setAdviceFromStream] = useState<AgentAdvice | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeSource, setActiveSource] = useState<"stream" | "history">("history");
 
   const loadConversations = async () => {
     const convs = await getAgentConversations(planId);
     setConversations(convs);
+    return convs;
   };
 
-  const { object: adviceFromStream, submit, isLoading: generating, stop } = useObject({
-    api: "/api/agent",
-    schema: agentAdviceSchema,
-    onFinish: () => {
-      loadConversations();
-      endRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  });
-
-  const handleNewChat = () => {
-    if (generating) stop();
-    setConversationId(generateId());
-    setChatMessages([]);
-    setHistoricalAdvice(null);
-    setPreference("");
-    setSelectedActionIndexes([]);
-    setActiveSource("history");
-  };
-
-  const handleSelectConversation = async (id: string) => {
-    if (generating) stop();
+  const loadConversationMessages = async (id: string, closeSidebarOnMobile = true) => {
     setActiveSource("history");
     setConversationId(id);
+    setAdviceFromStream(null);
+    setSelectedActionIndexes([]);
+    if (
+      closeSidebarOnMobile &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 767px)").matches
+    ) {
+      setIsSidebarOpen(false);
+    }
+
     const msgs = await getAgentMessages(id);
-    
+
     let lastAssistantIndex = -1;
     for (let i = msgs.length - 1; i >= 0; i--) {
       if (msgs[i].role === "assistant") {
@@ -106,7 +99,7 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
         setHistoricalAdvice(JSON.parse(msgs[lastAssistantIndex].content));
         // Remove the last assistant message so it is not rendered twice
         setChatMessages(msgs.filter((_: any, i: number) => i !== lastAssistantIndex));
-      } catch (e) {
+      } catch {
         setHistoricalAdvice(null);
         setChatMessages(msgs);
       }
@@ -114,31 +107,140 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
       setHistoricalAdvice(null);
       setChatMessages(msgs);
     }
+
+    return { hasAssistant: lastAssistantIndex !== -1 };
+  };
+
+  const stop = () => {
+    pollingRef.current = false;
+    setGenerating(false);
+  };
+
+  const pollForAssistantMessage = async (id: string) => {
+    pollingRef.current = true;
+
+    for (let attempt = 0; attempt < 90 && pollingRef.current; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 1200 : 2000));
+      if (!pollingRef.current) return;
+
+      const result = await loadConversationMessages(id, false);
+      if (result.hasAssistant) {
+        pollingRef.current = false;
+        setGenerating(false);
+        await loadConversations();
+        endRef.current?.scrollIntoView({ behavior: "smooth" });
+        return;
+      }
+    }
+
+    if (pollingRef.current) {
+      pollingRef.current = false;
+      setGenerating(false);
+    }
+  };
+
+  const submitAgent = async (payload: {
+    planId: string;
+    conversationId: string;
+    locale: "zh" | "en";
+    mode: AgentMode;
+    preference?: string;
+    messages: { role: string; content: string }[];
+  }) => {
+    setGenerating(true);
+    setAdviceFromStream(null);
+
+    try {
+      const response = await fetch("/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        throw new Error(await response.text());
+      }
+
+      await response.json();
+      await loadConversations();
+      pollForAssistantMessage(payload.conversationId);
+    } catch (error) {
+      console.error("Failed to generate agent advice", error);
+      toast.error(t("generateFailed"));
+      setGenerating(false);
+    }
+  };
+
+  const handleNewChat = () => {
+    if (generating) stop();
+    setConversationId(generateId());
+    setChatMessages([]);
+    setHistoricalAdvice(null);
+    setAdviceFromStream(null);
+    setPreference("");
+    setSelectedActionIndexes([]);
+    setActiveSource("history");
+  };
+
+  const handleSelectConversation = async (id: string) => {
+    if (generating) stop();
+    await loadConversationMessages(id);
   };
 
   const handleDeleteConversation = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     const res = await deleteAgentConversation(id);
     if (res.success) {
-      loadConversations();
+      const convs = await loadConversations();
       if (conversationId === id) {
-        handleNewChat();
+        const nextConversation = convs.find((item: any) => item.id !== id);
+        if (nextConversation) {
+          await loadConversationMessages(nextConversation.id, false);
+        } else {
+          handleNewChat();
+        }
       }
     }
   };
 
   useEffect(() => {
+    let cancelled = false;
+
     if (open) {
       getPlanTaskMap(planId).then(setTaskMap);
-      loadConversations();
-      if (!conversationId) {
-        setConversationId(generateId());
-      }
+      setAdviceFromStream(null);
+      setIsSidebarOpen(
+        typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches
+      );
       setChatMessages([]);
       setPreference("");
       setHistoricalAdvice(null);
       setSelectedActionIndexes([]);
+
+      const initializeConversation = async () => {
+        const convs = await getAgentConversations(planId);
+        if (cancelled) return;
+
+        setConversations(convs);
+        const selectedConversation = conversationId && convs.some((item: any) => item.id === conversationId)
+          ? conversationId
+          : convs[0]?.id;
+
+        if (selectedConversation) {
+          await loadConversationMessages(selectedConversation, false);
+          return;
+        }
+
+        setConversationId(generateId());
+        setActiveSource("history");
+      };
+
+      initializeConversation();
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [open, planId]);
 
   const advice = activeSource === "history" ? historicalAdvice : (adviceFromStream || historicalAdvice);
@@ -166,8 +268,9 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
     setChatMessages([]);
     setSelectedActionIndexes([]);
     setHistoricalAdvice(null);
+    setAdviceFromStream(null);
     setActiveSource("stream");
-    submit({
+    submitAgent({
       planId,
       conversationId,
       locale: locale === "en" ? "en" : "zh",
@@ -201,9 +304,10 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
     setChatInput("");
     setSelectedActionIndexes([]);
     setHistoricalAdvice(null);
+    setAdviceFromStream(null);
     setActiveSource("stream");
     
-    submit({
+    submitAgent({
       planId,
       conversationId,
       locale: locale === "en" ? "en" : "zh",
@@ -306,11 +410,19 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[85vh] h-[85vh] w-[95vw] max-w-4xl overflow-hidden p-0 flex flex-col md:flex-row">
+        <DialogContent className="flex h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-4xl flex-col overflow-hidden rounded-xl p-0 sm:h-[85vh] sm:max-h-[85vh] sm:w-[95vw] md:flex-row">
+          {isSidebarOpen && (
+            <button
+              type="button"
+              aria-label="Close history"
+              className="absolute inset-0 z-10 bg-background/70 backdrop-blur-sm md:hidden"
+              onClick={() => setIsSidebarOpen(false)}
+            />
+          )}
           {/* Sidebar */}
           {isSidebarOpen && (
-            <div className="w-full md:w-64 border-b md:border-b-0 md:border-r border-border flex flex-col bg-muted/10 shrink-0 h-40 md:h-full">
-              <div className="p-4 border-b border-border/60 flex items-center justify-between">
+            <div className="absolute inset-y-0 left-0 z-20 flex h-full w-[82vw] max-w-xs shrink-0 flex-col border-r border-border bg-background shadow-xl md:relative md:z-auto md:w-64 md:max-w-none md:bg-muted/10 md:shadow-none">
+              <div className="flex items-center justify-between border-b border-border/60 p-4">
                 <span className="font-medium text-sm text-foreground/80">历史对话</span>
                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleNewChat}>
                   <Plus className="h-4 w-4" />
@@ -348,13 +460,13 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
           )}
 
           {/* Main Area */}
-          <div className="flex-1 flex flex-col min-w-0 h-full">
-            <DialogHeader className="border-b border-border/60 px-5 pb-4 pt-4 shrink-0">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <DialogHeader className="shrink-0 border-b border-border/60 px-4 pb-3 pt-3 sm:px-5 sm:pb-4 sm:pt-4">
               <div className="flex items-center gap-3">
                 <Button 
                   variant="ghost" 
                   size="icon" 
-                  className="h-8 w-8 -ml-2 shrink-0 md:hidden"
+                  className="h-8 w-8 -ml-2 shrink-0 text-muted-foreground"
                   onClick={() => setIsSidebarOpen(!isSidebarOpen)}
                 >
                   <Menu className="h-4 w-4" />
@@ -365,31 +477,22 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
                 <div className="min-w-0">
                   <DialogTitle className="text-base">{t("title")}</DialogTitle>
                 </div>
-                <div className="ml-auto pr-8">
-                   <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    className="h-8 w-8 hidden md:flex shrink-0 text-muted-foreground"
-                    onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                   >
-                     <Menu className="h-4 w-4" />
-                   </Button>
-                </div>
+                <div className="ml-auto pr-8" />
               </div>
             </DialogHeader>
 
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6">
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
               {!advice && !generating && chatMessages.length === 0 && (
-                <div className="flex flex-col items-center justify-center h-full max-w-lg mx-auto text-center space-y-8 pb-10">
+                <div className="mx-auto flex min-h-full max-w-lg flex-col items-center justify-center space-y-6 pb-6 text-center sm:space-y-8 sm:pb-10">
                   <div className="space-y-2">
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 mb-4">
-                      <Sparkles className="h-6 w-6 text-primary" />
+                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 sm:mb-4 sm:h-12 sm:w-12">
+                      <Sparkles className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
                     </div>
-                    <h2 className="text-lg font-medium text-foreground">今天想怎么安排？</h2>
+                    <h2 className="text-base font-medium text-foreground sm:text-lg">今天想怎么安排？</h2>
                     <p className="text-sm text-muted-foreground">选择一个场景，或者直接输入你的想法</p>
                   </div>
                   
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+                  <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                     {[
                       { m: "plan", i: CalendarDays, t: "今日规划", d: "规划今日任务，防过载" },
                       { m: "breakdown", i: Sparkles, t: "任务拆解", d: "拆解复杂任务，轻松起步" },
@@ -401,7 +504,7 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
                         onClick={() => {
                           handleGenerate(item.m as AgentMode);
                         }}
-                        className="flex flex-col text-left p-4 rounded-xl border border-border/50 bg-card hover:bg-accent/50 transition-colors shadow-sm"
+                        className="flex flex-col rounded-xl border border-border/50 bg-card p-3.5 text-left shadow-sm transition-colors hover:bg-accent/50 sm:p-4"
                       >
                         <div className="flex items-center gap-2 font-medium mb-1.5 text-foreground/90 text-sm">
                           <item.i className="h-4 w-4 text-primary" />
@@ -418,7 +521,7 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
               {(advice || generating || chatMessages.length > 0) && (
                 <div className="space-y-5 pb-4">
                   {chatMessages.map((msg, idx) => (
-                    <div key={idx} className={cn("flex flex-col gap-1 max-w-[85%]", msg.role === "user" ? "ml-auto items-end" : "mr-auto")}>
+                    <div key={idx} className={cn("flex flex-col gap-1 max-w-[90%] sm:max-w-[85%]", msg.role === "user" ? "ml-auto items-end" : "mr-auto")}>
                       <div className="text-[11px] font-medium text-muted-foreground uppercase px-1">
                         {msg.role === "user" ? "You" : "Agent"}
                       </div>
@@ -465,7 +568,7 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
                   ))}
 
                   {(advice || generating) && (
-                    <div className="flex flex-col gap-1 mr-auto max-w-[95%] w-full">
+                    <div className="flex w-full max-w-full flex-col gap-1 sm:mr-auto sm:max-w-[95%]">
                       <div className="text-[11px] font-medium text-muted-foreground uppercase px-1">
                         Agent
                       </div>
@@ -594,7 +697,7 @@ export function AgentDialog({ planId, open, onOpenChange, onRefresh }: AgentDial
             </div>
 
             {/* Multi-turn Chat Input */}
-            <div className="p-4 border-t border-border/60 bg-muted/20 shrink-0">
+            <div className="shrink-0 border-t border-border/60 bg-muted/20 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4">
               <div className="flex gap-2">
                 <Textarea 
                   placeholder={generating ? "AI 思考中..." : "输入你的想法（按回车发送）"}
