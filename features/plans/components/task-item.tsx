@@ -23,7 +23,7 @@ import { TaskViewDialog } from "./task-view-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { updateTaskProgress, deleteTask, completeLongtermTask, uncompleteLongtermTask } from "@/app/actions/tasks";
 import { toast } from "sonner";
-import { Check, Trash2, Loader2, Pencil, CalendarClock, X } from "lucide-react";
+import { Check, Trash2, Loader2, Pencil, CalendarClock, X, Circle, CheckCircle2 } from "lucide-react";
 import type { PlanTask } from "@/db/schema";
 
 interface TaskItemProps {
@@ -51,7 +51,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
   const [editOpen, setEditOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
-  const [showNoteInput, setShowNoteInput] = useState(false);
+  const [isEditingNote, setIsEditingNote] = useState(false);
   const [dailyNote, setDailyNote] = useState(longtermDailyNote || "");
 
   const isLongterm = task.taskType === "longterm";
@@ -96,10 +96,30 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
     try {
       await completeLongtermTask(task.id, longtermDate, dailyNote || undefined);
       toast.success(t("todayCompleted"));
-      setShowNoteInput(false);
       await onRefresh?.();
     } catch {
       setOptimisticLongtermDone(false);
+      toast.error(tCommon("loading"));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSaveNote = async () => {
+    if (!longtermDate) return;
+    
+    if (dailyNote === longtermDailyNote && dailyNote !== "") {
+      setIsEditingNote(false);
+      return;
+    }
+    
+    setIsLoading(true);
+    try {
+      await completeLongtermTask(task.id, longtermDate, dailyNote || undefined);
+      setIsEditingNote(false);
+      await onRefresh?.();
+    } catch {
+      setDailyNote(longtermDailyNote || "");
       toast.error(tCommon("loading"));
     } finally {
       setIsLoading(false);
@@ -141,7 +161,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
     return (
       <>
         {/* Desktop layout */}
-        <div className="hidden sm:flex items-center gap-4 p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow">
+        <div className="hidden min-h-[5.5rem] sm:flex items-center gap-4 p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow">
           <div
             ref={dragProps?.setActivatorNodeRef}
             {...dragProps?.listeners}
@@ -151,11 +171,8 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             {displayIndex}
           </div>
 
-          <div
-            className="min-w-0 flex-1 cursor-pointer"
-            onClick={() => setViewOpen(true)}
-          >
-            <div className="flex items-center gap-2 min-w-0 max-w-full">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0 max-w-full cursor-pointer" onClick={() => setViewOpen(true)}>
               <TooltipProvider delayDuration={300}>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -172,56 +189,66 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
               </Badge>
             </div>
 
-            {optimisticLongtermDone && longtermDailyNote && (
-              <p className="mt-1 truncate text-sm text-muted-foreground">{longtermDailyNote}</p>
+            {optimisticLongtermDone && (
+              <div className="mt-1.5" onClick={(e) => e.stopPropagation()}>
+                {isEditingNote ? (
+                  <Input
+                    value={dailyNote}
+                    onChange={(e) => setDailyNote(e.target.value)}
+                    onBlur={handleSaveNote}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSaveNote();
+                      if (e.key === "Escape") {
+                        setDailyNote(longtermDailyNote || "");
+                        setIsEditingNote(false);
+                      }
+                    }}
+                    placeholder={t("dailyNote")}
+                    className="h-7 text-xs px-2 w-full max-w-[240px]"
+                    autoFocus
+                  />
+                ) : (
+                  <div 
+                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                    onClick={() => setIsEditingNote(true)}
+                  >
+                    <Pencil className="h-3 w-3 opacity-60 shrink-0" />
+                    <span className="truncate max-w-[220px]">
+                      {dailyNote || t("addDailyNotePlaceholder")}
+                    </span>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
-          {/* Note input (when toggling) */}
-          {showNoteInput && !optimisticLongtermDone && (
-            <div className="flex items-center gap-2">
-              <Input
-                value={dailyNote}
-                onChange={(e) => setDailyNote(e.target.value)}
-                placeholder={t("dailyNote")}
-                className="h-9 w-48"
-                autoFocus
-              />
-              <Button size="sm" onClick={handleLongtermComplete} disabled={isLoading} className="h-9">
-                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4 mr-1" />}
-                {tCommon("confirm")}
-              </Button>
-              <Button variant="ghost" size="icon" onClick={() => setShowNoteInput(false)} className="h-9 w-9">
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
-
           <div className="flex items-center gap-1.5 shrink-0 ml-2">
-            {optimisticLongtermDone && !showNoteInput && (
+            {optimisticLongtermDone && !isEditingNote && (
               <Badge variant="success" className="shrink-0 text-xs">
                 {t("completedToday")}
               </Badge>
             )}
 
-            {!showNoteInput && !isFutureDate && (
+            {!isEditingNote && !isFutureDate && (
               <Button
-                variant={optimisticLongtermDone ? "outline" : "default"}
+                variant={optimisticLongtermDone ? "ghost" : "outline"}
                 size="sm"
                 onClick={() => {
                   if (optimisticLongtermDone) {
                     handleLongtermUncomplete();
                   } else {
-                    setShowNoteInput(true);
+                    handleLongtermComplete();
                   }
                 }}
                 disabled={isLoading}
-                className="h-8 px-3 shadow-sm transition-all"
+                className={`h-8 px-3 transition-all ${optimisticLongtermDone ? "text-muted-foreground hover:text-foreground" : "bg-card hover:bg-accent shadow-sm"}`}
               >
                 {isLoading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                ) : optimisticLongtermDone ? (
+                  <X className="h-3.5 w-3.5 mr-1.5" />
                 ) : (
-                  <Check className="h-3.5 w-3.5 mr-1.5" />
+                  <Circle className="h-3.5 w-3.5 mr-1.5" />
                 )}
                 <span className="text-xs font-medium">{optimisticLongtermDone ? t("uncomplete") : t("completeToday")}</span>
               </Button>
@@ -252,7 +279,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         </div>
 
         {/* Mobile layout */}
-        <div className="sm:hidden rounded-lg border bg-card overflow-hidden">
+        <div className="sm:hidden min-h-[8.25rem] rounded-lg border bg-card overflow-hidden">
           <div className="flex items-center justify-between px-4 pt-3 pb-2">
             <div
               ref={dragProps?.setActivatorNodeRef}
@@ -264,8 +291,8 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             </div>
           </div>
 
-          <div className="px-4 pb-3 cursor-pointer" onClick={() => setViewOpen(true)}>
-            <div className="flex items-center gap-2 min-w-0 max-w-full">
+          <div className="px-4 pb-3">
+            <div className="flex items-center gap-2 min-w-0 max-w-full cursor-pointer" onClick={() => setViewOpen(true)}>
               <TooltipProvider delayDuration={300}>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -281,57 +308,66 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
                 {longtermBadgeText}
               </Badge>
             </div>
-            {optimisticLongtermDone && longtermDailyNote && (
-              <p className="mt-1 truncate text-sm text-muted-foreground">{longtermDailyNote}</p>
+            {optimisticLongtermDone && (
+              <div className="mt-1.5" onClick={(e) => e.stopPropagation()}>
+                {isEditingNote ? (
+                  <Input
+                    value={dailyNote}
+                    onChange={(e) => setDailyNote(e.target.value)}
+                    onBlur={handleSaveNote}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSaveNote();
+                      if (e.key === "Escape") {
+                        setDailyNote(longtermDailyNote || "");
+                        setIsEditingNote(false);
+                      }
+                    }}
+                    placeholder={t("dailyNote")}
+                    className="h-8 text-sm px-3 w-full"
+                    autoFocus
+                  />
+                ) : (
+                  <div 
+                    className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                    onClick={() => setIsEditingNote(true)}
+                  >
+                    <Pencil className="h-3.5 w-3.5 opacity-60 shrink-0" />
+                    <span className="truncate">
+                      {dailyNote || t("addDailyNotePlaceholder")}
+                    </span>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
-          {showNoteInput && !optimisticLongtermDone && (
-            <div className="px-4 pb-3 space-y-2">
-              <Input
-                value={dailyNote}
-                onChange={(e) => setDailyNote(e.target.value)}
-                placeholder={t("dailyNote")}
-                className="h-9"
-                autoFocus
-              />
-              <div className="flex gap-2">
-                <Button size="sm" onClick={handleLongtermComplete} disabled={isLoading} className="h-9 flex-1">
-                  {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4 mr-1" />}
-                  {tCommon("confirm")}
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setShowNoteInput(false)} className="h-9">
-                  取消
-                </Button>
-              </div>
-            </div>
-          )}
-
           <div className="flex items-center gap-2 px-4 pb-4">
-            {optimisticLongtermDone && !showNoteInput && (
+            {optimisticLongtermDone && !isEditingNote && (
               <Badge variant="success" className="shrink-0 text-xs">
                 {t("completedToday")}
               </Badge>
             )}
 
-            {!showNoteInput && !isFutureDate && (
+            {!isEditingNote && !isFutureDate && (
               <Button
-                variant={optimisticLongtermDone ? "outline" : "default"}
+                variant={optimisticLongtermDone ? "ghost" : "outline"}
                 size="sm"
                 onClick={() => {
                   if (optimisticLongtermDone) {
                     handleLongtermUncomplete();
                   } else {
-                    setShowNoteInput(true);
+                    handleLongtermComplete();
                   }
                 }}
                 disabled={isLoading}
-                className="h-8 flex-1 shadow-sm"
+                className={`h-8 flex-1 transition-all ${optimisticLongtermDone ? "text-muted-foreground" : "bg-card shadow-sm"}`}
               >
                 {isLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                ) : optimisticLongtermDone ? (
+                  <X className="h-4 w-4 mr-1.5" />
                 ) : (
-                  <Check className="h-4 w-4 mr-1.5" />
+                  <Circle className="h-4 w-4 mr-1.5" />
                 )}
                 <span className="text-xs font-medium">{optimisticLongtermDone ? t("uncomplete") : t("completeToday")}</span>
               </Button>
@@ -401,7 +437,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
   return (
     <>
       {/* Desktop layout: single horizontal row */}
-      <div className="hidden sm:flex items-center gap-4 p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow">
+      <div className="hidden min-h-[5.5rem] sm:flex items-center gap-4 p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow">
         <div
           ref={dragProps?.setActivatorNodeRef}
           {...dragProps?.listeners}
@@ -484,7 +520,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
       </div>
 
       {/* Mobile layout: stacked */}
-      <div className="sm:hidden rounded-lg border bg-card overflow-hidden">
+      <div className="sm:hidden min-h-[8.25rem] rounded-lg border bg-card overflow-hidden">
         {/* Index badge at top */}
         <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <div 
