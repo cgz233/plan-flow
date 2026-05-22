@@ -107,6 +107,44 @@ async function migrate() {
   `);
   console.log("✓ Created index on verification_codes (email, purpose, code)");
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS focus_sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      plan_id TEXT NOT NULL,
+      focus_date TEXT NOT NULL,
+      started_at TIMESTAMPTZ NOT NULL,
+      ended_at TIMESTAMPTZ NOT NULL,
+      duration_minutes INTEGER NOT NULL,
+      planned_minutes INTEGER NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'pomodoro',
+      status TEXT NOT NULL DEFAULT 'completed',
+      note TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS focus_sessions_user_id_idx ON focus_sessions (user_id);
+    CREATE INDEX IF NOT EXISTS focus_sessions_plan_id_idx ON focus_sessions (plan_id);
+    CREATE INDEX IF NOT EXISTS focus_sessions_plan_id_focus_date_idx ON focus_sessions (plan_id, focus_date);
+    CREATE INDEX IF NOT EXISTS focus_sessions_user_id_focus_date_idx ON focus_sessions (user_id, focus_date);
+    CREATE INDEX IF NOT EXISTS focus_sessions_plan_id_focus_date_started_at_idx ON focus_sessions (plan_id, focus_date, started_at);
+    CREATE INDEX IF NOT EXISTS focus_sessions_user_id_plan_id_started_at_idx ON focus_sessions (user_id, plan_id, started_at);
+  `);
+  console.log("✓ Created focus_sessions table and indexes");
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS focus_session_tasks (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS focus_session_tasks_session_id_idx ON focus_session_tasks (session_id);
+    CREATE INDEX IF NOT EXISTS focus_session_tasks_task_id_idx ON focus_session_tasks (task_id);
+    CREATE INDEX IF NOT EXISTS focus_session_tasks_session_task_idx ON focus_session_tasks (session_id, task_id);
+  `);
+  console.log("✓ Created focus_session_tasks table and indexes");
+
   // 5. Create agent_conversations table
   await pool.query(`
     CREATE TABLE IF NOT EXISTS agent_conversations (

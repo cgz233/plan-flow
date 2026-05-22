@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import type { MouseEvent } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { SortableTaskItem } from "./sortable-task-item";
 import { TaskItem } from "./task-item";
 import { CelebrationEffect } from "./celebration-effect";
+import { FocusPanel } from "./focus-panel";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { format, parseISO } from "date-fns";
@@ -20,6 +22,7 @@ import {
 import { useDroppable } from "@dnd-kit/core";
 
 interface PlanDayGroupProps {
+  planId: string;
   date: string;
   tasks: PlanTask[];
   defaultCollapsed?: boolean;
@@ -29,7 +32,7 @@ interface PlanDayGroupProps {
   isDragOverDate?: boolean;
 }
 
-export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh, longtermCompletionsMap = {}, onAddTask, isDragOverDate = false }: PlanDayGroupProps) {
+export function PlanDayGroup({ planId, date, tasks, defaultCollapsed = false, onRefresh, longtermCompletionsMap = {}, onAddTask, isDragOverDate = false }: PlanDayGroupProps) {
   const t = useTranslations("plan");
   const locale = useLocale();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
@@ -77,6 +80,17 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
   const formattedDate = format(parseISO(date), "M月d日 EEEE", { locale: dateFnsLocale });
   const isAllCompleted = totalTasks > 0 && completedTasks === totalTasks;
   const isDragTarget = isOver || isDragOverDate;
+  const toggleCollapsedFromHeader = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (
+      target.closest(
+        "button, a, input, textarea, select, [role='button'], [data-day-header-action]"
+      )
+    ) {
+      return;
+    }
+    setCollapsed((current) => !current);
+  };
 
   // Trigger celebration when today's tasks transition to all completed
   useEffect(() => {
@@ -105,7 +119,7 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
       {showCelebration && <CelebrationEffect />}
       <CardHeader
         className="pb-4 sm:pb-4 cursor-pointer select-none"
-        onClick={() => setCollapsed(!collapsed)}
+        onClick={toggleCollapsedFromHeader}
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-2.5">
           <div className="flex items-center gap-2">
@@ -121,6 +135,7 @@ export function PlanDayGroup({ date, tasks, defaultCollapsed = false, onRefresh,
                   {locale === "zh" ? "今日" : "Today"}
                 </Badge>
               )}
+              {isToday && <FocusPanel planId={planId} onRefresh={onRefresh} />}
             </CardTitle>
           </div>
           <div className="flex items-center gap-3 flex-wrap pl-6 sm:pl-0">

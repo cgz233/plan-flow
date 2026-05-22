@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { users, plans, planTasks, longtermCompletions } from "./schema";
+import { users, plans, planTasks } from "./schema";
 import bcrypt from "bcryptjs";
 import * as fs from "fs";
 import * as path from "path";
@@ -32,6 +32,8 @@ async function seed() {
 
   // Drop tables if they exist
   await pool.query(`
+    DROP TABLE IF EXISTS focus_session_tasks CASCADE;
+    DROP TABLE IF EXISTS focus_sessions CASCADE;
     DROP TABLE IF EXISTS longterm_completions CASCADE;
     DROP TABLE IF EXISTS verification_codes CASCADE;
     DROP TABLE IF EXISTS plan_tasks CASCADE;
@@ -94,6 +96,29 @@ async function seed() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE focus_sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      plan_id TEXT NOT NULL,
+      focus_date TEXT NOT NULL,
+      started_at TIMESTAMPTZ NOT NULL,
+      ended_at TIMESTAMPTZ NOT NULL,
+      duration_minutes INTEGER NOT NULL,
+      planned_minutes INTEGER NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'pomodoro',
+      status TEXT NOT NULL DEFAULT 'completed',
+      note TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE focus_session_tasks (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     CREATE INDEX plans_user_id_idx ON plans (user_id);
     CREATE INDEX plan_tasks_plan_id_idx ON plan_tasks (plan_id);
     CREATE INDEX plan_tasks_plan_date_idx ON plan_tasks (plan_date);
@@ -104,6 +129,15 @@ async function seed() {
     CREATE INDEX longterm_completions_task_id_completed_date_idx ON longterm_completions (task_id, completed_date);
     CREATE INDEX verification_codes_email_purpose_idx ON verification_codes (email, purpose);
     CREATE INDEX verification_codes_email_purpose_code_idx ON verification_codes (email, purpose, code);
+    CREATE INDEX focus_sessions_user_id_idx ON focus_sessions (user_id);
+    CREATE INDEX focus_sessions_plan_id_idx ON focus_sessions (plan_id);
+    CREATE INDEX focus_sessions_plan_id_focus_date_idx ON focus_sessions (plan_id, focus_date);
+    CREATE INDEX focus_sessions_user_id_focus_date_idx ON focus_sessions (user_id, focus_date);
+    CREATE INDEX focus_sessions_plan_id_focus_date_started_at_idx ON focus_sessions (plan_id, focus_date, started_at);
+    CREATE INDEX focus_sessions_user_id_plan_id_started_at_idx ON focus_sessions (user_id, plan_id, started_at);
+    CREATE INDEX focus_session_tasks_session_id_idx ON focus_session_tasks (session_id);
+    CREATE INDEX focus_session_tasks_task_id_idx ON focus_session_tasks (task_id);
+    CREATE INDEX focus_session_tasks_session_task_idx ON focus_session_tasks (session_id, task_id);
   `);
 
   // Create demo user with password "demo123"

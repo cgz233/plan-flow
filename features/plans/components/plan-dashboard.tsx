@@ -547,6 +547,7 @@ export function PlanDashboard({
         <div className="ml-1.5 space-y-3 border-l-2 border-muted pl-1.5 sm:space-y-2.5">
           {expandedPastDates.map((group) => (
             <PlanDayGroup
+              planId={planId}
               key={group.date}
               date={group.date}
               tasks={getDisplayTasks(group.date, group.tasks)}
@@ -568,6 +569,7 @@ export function PlanDashboard({
           const dateTasks = todayGrouped.get(date) || [];
           return (
             <PlanDayGroup
+              planId={planId}
               key={date}
               date={date}
               tasks={getDisplayTasks(date, dateTasks)}
@@ -601,6 +603,7 @@ export function PlanDashboard({
         const dateTasks = futureGrouped.get(date) || [];
         return (
           <PlanDayGroup
+            planId={planId}
             key={date}
             date={date}
             tasks={getDisplayTasks(date, dateTasks)}
@@ -618,6 +621,7 @@ export function PlanDashboard({
       {/* Future tasks (loaded on demand) */}
       {futureLoadedGroups.map((group) => (
         <PlanDayGroup
+          planId={planId}
           key={group.date}
           date={group.date}
           tasks={getDisplayTasks(group.date, group.tasks)}

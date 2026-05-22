@@ -71,6 +71,20 @@ export const bulkCreateTasksSchema = z.object({
   ),
 });
 
+export const focusSessionInputSchema = z.object({
+  planId: z.string().min(1),
+  taskIds: z.array(z.string().min(1)).max(20).default([]),
+  startedAt: z.string().datetime(),
+  endedAt: z.string().datetime(),
+  durationMinutes: z.number().int().min(1).max(1440),
+  plannedMinutes: z.number().int().min(1).max(240),
+  mode: z.enum(["pomodoro", "stopwatch"]),
+  status: z.enum(["completed", "interrupted"]).default("completed"),
+  note: z.string().max(800).optional(),
+});
+
+export const updateFocusSessionInputSchema = focusSessionInputSchema.omit({ planId: true });
+
 export type CreatePlanInput = z.infer<typeof createPlanSchema>;
 export type UpdatePlanInput = z.infer<typeof updatePlanSchema>;
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
@@ -81,3 +95,5 @@ export type MoveTaskDateInput = z.infer<typeof moveTaskDateSchema>;
 export type MoveTaskToDateInput = z.infer<typeof moveTaskToDateSchema>;
 export type CompleteLongtermTaskInput = z.infer<typeof completeLongtermTaskSchema>;
 export type BulkCreateTasksInput = z.infer<typeof bulkCreateTasksSchema>;
+export type FocusSessionInput = z.infer<typeof focusSessionInputSchema>;
+export type UpdateFocusSessionInput = z.infer<typeof updateFocusSessionInputSchema>;

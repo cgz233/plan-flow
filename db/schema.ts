@@ -92,6 +92,51 @@ export type NewVerificationCode = typeof verificationCodes.$inferInsert;
 export type LongtermCompletion = typeof longtermCompletions.$inferSelect;
 export type NewLongtermCompletion = typeof longtermCompletions.$inferInsert;
 
+export const focusSessions = pgTable("focus_sessions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  planId: text("plan_id").notNull(),
+  focusDate: text("focus_date").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  endedAt: timestamp("ended_at", { withTimezone: true }).notNull(),
+  durationMinutes: integer("duration_minutes").notNull(),
+  plannedMinutes: integer("planned_minutes").notNull(),
+  mode: text("mode").notNull().default("pomodoro"),
+  status: text("status").notNull().default("completed"),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}, (table) => ({
+  userIdIdx: index("focus_sessions_user_id_idx").on(table.userId),
+  planIdIdx: index("focus_sessions_plan_id_idx").on(table.planId),
+  planDateIdx: index("focus_sessions_plan_id_focus_date_idx").on(table.planId, table.focusDate),
+  userDateIdx: index("focus_sessions_user_id_focus_date_idx").on(table.userId, table.focusDate),
+  planDateStartedIdx: index("focus_sessions_plan_id_focus_date_started_at_idx").on(table.planId, table.focusDate, table.startedAt),
+  userPlanStartedIdx: index("focus_sessions_user_id_plan_id_started_at_idx").on(table.userId, table.planId, table.startedAt),
+}));
+
+export const focusSessionTasks = pgTable("focus_session_tasks", {
+  id: text("id").primaryKey(),
+  sessionId: text("session_id").notNull(),
+  taskId: text("task_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}, (table) => ({
+  sessionIdIdx: index("focus_session_tasks_session_id_idx").on(table.sessionId),
+  taskIdIdx: index("focus_session_tasks_task_id_idx").on(table.taskId),
+  sessionTaskIdx: index("focus_session_tasks_session_task_idx").on(table.sessionId, table.taskId),
+}));
+
+export type FocusSession = typeof focusSessions.$inferSelect;
+export type NewFocusSession = typeof focusSessions.$inferInsert;
+export type FocusSessionTask = typeof focusSessionTasks.$inferSelect;
+export type NewFocusSessionTask = typeof focusSessionTasks.$inferInsert;
+
 export const agentConversations = pgTable("agent_conversations", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),

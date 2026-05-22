@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/db";
-import { plans, planTasks, longtermCompletions } from "@/db/schema";
+import { focusSessionTasks, focusSessions, plans, planTasks, longtermCompletions } from "@/db/schema";
 import { createPlanSchema, bulkCreateTasksSchema, updatePlanSchema } from "@/features/plans/schemas";
 import { generateId } from "@/lib/utils";
 import { requireUser } from "@/lib/auth";
@@ -237,6 +237,17 @@ export async function deletePlan(planId: string) {
     return { success: false, error: "计划不存在" };
   }
 
+  const sessionRows = await db
+    .select({ id: focusSessions.id })
+    .from(focusSessions)
+    .where(eq(focusSessions.planId, planId));
+
+  if (sessionRows.length > 0) {
+    await db
+      .delete(focusSessionTasks)
+      .where(inArray(focusSessionTasks.sessionId, sessionRows.map((session) => session.id)));
+  }
+  await db.delete(focusSessions).where(eq(focusSessions.planId, planId));
   await db.delete(planTasks).where(eq(planTasks.planId, planId));
   await db.delete(plans).where(eq(plans.id, planId));
   revalidatePath("/");
@@ -257,6 +268,44 @@ function sortTasksForDisplay<T extends { taskType: string; sortOrder: number }>(
     if (a.taskType !== "longterm" && b.taskType === "longterm") return -1;
     return a.sortOrder - b.sortOrder;
   });
+}
+
+async function attachFocusMinutesToTasks<T extends { id: string; planDate: string }>(
+  planId: string,
+  userId: string,
+  tasks: T[]
+) {
+  if (tasks.length === 0) return tasks;
+
+  const taskIds = Array.from(new Set(tasks.map((task) => task.id)));
+  const dates = Array.from(new Set(tasks.map((task) => task.planDate)));
+
+  const rows = await db
+    .select({
+      taskId: focusSessionTasks.taskId,
+      focusDate: focusSessions.focusDate,
+      minutes: sql<number>`coalesce(sum(${focusSessions.durationMinutes}), 0)::int`,
+    })
+    .from(focusSessionTasks)
+    .innerJoin(focusSessions, eq(focusSessionTasks.sessionId, focusSessions.id))
+    .where(
+      and(
+        eq(focusSessions.planId, planId),
+        eq(focusSessions.userId, userId),
+        inArray(focusSessionTasks.taskId, taskIds),
+        inArray(focusSessions.focusDate, dates)
+      )
+    )
+    .groupBy(focusSessionTasks.taskId, focusSessions.focusDate);
+
+  const minutesByTaskDate = new Map(
+    rows.map((row) => [`${row.taskId}:${row.focusDate}`, row.minutes])
+  );
+
+  return tasks.map((task) => ({
+    ...task,
+    focusMinutes: minutesByTaskDate.get(`${task.id}:${task.planDate}`) || 0,
+  }));
 }
 
 function buildLongtermCompletionsMap(
@@ -497,17 +546,18 @@ export async function getPlanSummary(planId: string) {
   ]);
 
   const longtermCompletionsMap = buildLongtermCompletionsMap(longtermCompletions);
-  const todayTasks = sortTasksForDisplay([
+  const todayTasks = await attachFocusMinutesToTasks(planId, user.id, sortTasksForDisplay([
     ...todayDailyTasks,
     ...todayLongtermTasks.map((task) => ({ ...task, planDate: todayStr })),
-  ]);
+  ]));
+  const futureTasksWithFocus = await attachFocusMinutesToTasks(planId, user.id, futureTasks);
   const streakData = calculateStreak(streakDailyRows, streakLongtermTasks, longtermCompletionsMap, today);
 
   return {
     ...plan[0],
     pastSummaries: pastSummaryRows,
     todayTasks,
-    futureTasks,
+    futureTasks: futureTasksWithFocus,
     futureRemainingDates,
     hasMore: futureRemainingDates.length > 0,
     longtermCompletionsMap,
@@ -587,12 +637,12 @@ export async function getTasksByDateRange(planId: string, startDate: string, end
     }
   }
 
-  const groups = Array.from(tasksByDate.entries())
+  const groups = await Promise.all(Array.from(tasksByDate.entries())
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([date, tasks]) => ({
+    .map(async ([date, tasks]) => ({
       date,
-      tasks: sortTasksForDisplay(tasks),
-    }));
+      tasks: await attachFocusMinutesToTasks(planId, user.id, sortTasksForDisplay(tasks)),
+    })));
 
   return {
     groups,

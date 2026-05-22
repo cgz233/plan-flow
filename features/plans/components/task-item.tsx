@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { MouseEvent } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,11 +21,15 @@ import {
 import { ProgressSelector } from "./progress-selector";
 import { TaskEditDialog } from "./task-edit-dialog";
 import { TaskViewDialog } from "./task-view-dialog";
+
+import { TaskFocusSummary } from "./task-focus-summary";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { updateTaskProgress, deleteTask, completeLongtermTask, uncompleteLongtermTask } from "@/app/actions/tasks";
 import { toast } from "sonner";
-import { Check, Trash2, Loader2, Pencil, CalendarClock, X, Circle, CheckCircle2 } from "lucide-react";
+import { Trash2, Loader2, Pencil, CalendarClock, X, Circle, TimerReset } from "lucide-react";
 import type { PlanTask } from "@/db/schema";
+
+type FocusAwareTask = PlanTask & { focusMinutes?: number };
 
 interface TaskItemProps {
   task: PlanTask;
@@ -42,6 +47,7 @@ interface TaskItemProps {
 
 export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday, longtermDailyNote, longtermDate, dragProps }: TaskItemProps) {
   const t = useTranslations("task");
+  const tFocus = useTranslations("focus");
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const [isLoading, setIsLoading] = useState(false);
@@ -58,6 +64,19 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
   const targetDate = isLongterm ? longtermDate : task.planDate;
   const todayStr = format(new Date(), "yyyy-MM-dd");
   const isFutureDate = targetDate ? targetDate > todayStr : false;
+
+  const focusMinutes = (task as FocusAwareTask).focusMinutes || 0;
+  const openViewFromTaskClick = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (
+      target.closest(
+        "button, a, input, textarea, select, [role='button'], [data-task-inline-action]"
+      )
+    ) {
+      return;
+    }
+    setViewOpen(true);
+  };
 
   const longtermBadgeText = (() => {
     if (!isLongterm) return "";
@@ -161,7 +180,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
     return (
       <>
         {/* Desktop layout */}
-        <div className="hidden min-h-[5.5rem] sm:flex items-center gap-4 p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow">
+        <div className="hidden min-h-[5.5rem] sm:flex items-center gap-4 p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow cursor-pointer">
           <div
             ref={dragProps?.setActivatorNodeRef}
             {...dragProps?.listeners}
@@ -172,17 +191,20 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 min-w-0 max-w-full cursor-pointer" onClick={() => setViewOpen(true)}>
+            <div className="flex items-center gap-2 min-w-0 max-w-full" onClick={openViewFromTaskClick}>
               <TooltipProvider delayDuration={300}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <p className={`min-w-0 shrink truncate font-medium ${optimisticLongtermDone ? "line-through text-muted-foreground" : ""}`}>{task.title}</p>
+                    <span className={`min-w-0 shrink truncate font-medium ${optimisticLongtermDone ? "line-through text-muted-foreground" : ""}`}>
+                      {task.title}
+                    </span>
                   </TooltipTrigger>
                   <TooltipContent side="top" align="start" className="max-w-[360px]">
                     <p className="whitespace-pre-wrap">{task.title}</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
+              <TaskFocusSummary taskId={task.id} date={targetDate} minutes={focusMinutes} />
               <Badge variant="outline" className="h-6 shrink-0 px-2 text-xs gap-1">
                 <CalendarClock className="h-3 w-3" />
                 {longtermBadgeText}
@@ -209,7 +231,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
                   />
                 ) : (
                   <div 
-                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
                     onClick={() => setIsEditingNote(true)}
                   >
                     <Pencil className="h-3 w-3 opacity-60 shrink-0" />
@@ -255,6 +277,8 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             )}
 
             <div className="flex items-center gap-0.5">
+
+
               <Button
                 variant="ghost"
                 size="icon"
@@ -279,7 +303,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         </div>
 
         {/* Mobile layout */}
-        <div className="sm:hidden min-h-[8.25rem] rounded-lg border bg-card overflow-hidden">
+        <div className="sm:hidden min-h-[8.25rem] rounded-lg border bg-card overflow-hidden cursor-pointer">
           <div className="flex items-center justify-between px-4 pt-3 pb-2">
             <div
               ref={dragProps?.setActivatorNodeRef}
@@ -292,17 +316,20 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           </div>
 
           <div className="px-4 pb-3">
-            <div className="flex items-center gap-2 min-w-0 max-w-full cursor-pointer" onClick={() => setViewOpen(true)}>
+            <div className="flex items-center gap-2 min-w-0 max-w-full" onClick={openViewFromTaskClick}>
               <TooltipProvider delayDuration={300}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <p className={`min-w-0 shrink truncate font-medium ${optimisticLongtermDone ? "line-through text-muted-foreground" : ""}`}>{task.title}</p>
+                    <span className={`min-w-0 shrink truncate font-medium ${optimisticLongtermDone ? "line-through text-muted-foreground" : ""}`}>
+                      {task.title}
+                    </span>
                   </TooltipTrigger>
                   <TooltipContent side="top" align="start" className="max-w-[280px]">
                     <p className="whitespace-pre-wrap">{task.title}</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
+              <TaskFocusSummary taskId={task.id} date={targetDate} minutes={focusMinutes} />
               <Badge variant="outline" className="h-6 shrink-0 px-2 text-xs gap-1">
                 <CalendarClock className="h-3 w-3" />
                 {longtermBadgeText}
@@ -328,7 +355,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
                   />
                 ) : (
                   <div 
-                    className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
                     onClick={() => setIsEditingNote(true)}
                   >
                     <Pencil className="h-3.5 w-3.5 opacity-60 shrink-0" />
@@ -374,6 +401,8 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
             )}
 
             <div className="flex items-center gap-1 ml-auto">
+
+
               <Button
                 variant="ghost"
                 size="icon"
@@ -437,7 +466,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
   return (
     <>
       {/* Desktop layout: single horizontal row */}
-      <div className="hidden min-h-[5.5rem] sm:flex items-center gap-4 p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow">
+      <div className="hidden min-h-[5.5rem] sm:flex items-center gap-4 p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow cursor-pointer">
         <div
           ref={dragProps?.setActivatorNodeRef}
           {...dragProps?.listeners}
@@ -448,25 +477,28 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         </div>
 
         <div
-          className="min-w-0 flex-1 cursor-pointer"
-          onClick={() => setViewOpen(true)}
+          className="min-w-0 flex-1"
+          onClick={openViewFromTaskClick}
         >
           <TooltipProvider delayDuration={300}>
             <Tooltip>
               <TooltipTrigger asChild>
-                <p
+                <span
                   className={`truncate font-medium ${
                     optimisticCompleted ? "line-through text-muted-foreground" : ""
                   }`}
                 >
                   {task.title}
-                </p>
+                </span>
               </TooltipTrigger>
               <TooltipContent side="top" align="start" className="max-w-[360px]">
                 <p className="whitespace-pre-wrap">{task.title}</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
+          <span className="ml-2 inline-flex align-middle">
+            <TaskFocusSummary taskId={task.id} date={targetDate} minutes={focusMinutes} />
+          </span>
 
           {task.note && (
             <TooltipProvider delayDuration={300}>
@@ -497,6 +529,8 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         )}
 
         <div className="flex items-center gap-1 shrink-0 ml-2">
+
+
           <Button
             variant="ghost"
             size="icon"
@@ -520,7 +554,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
       </div>
 
       {/* Mobile layout: stacked */}
-      <div className="sm:hidden min-h-[8.25rem] rounded-lg border bg-card overflow-hidden">
+      <div className="sm:hidden min-h-[8.25rem] rounded-lg border bg-card overflow-hidden cursor-pointer">
         {/* Index badge at top */}
         <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <div 
@@ -539,23 +573,26 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
         </div>
 
         {/* Title + Note */}
-        <div className="px-4 pb-3 cursor-pointer" onClick={() => setViewOpen(true)}>
+        <div className="px-4 pb-3" onClick={openViewFromTaskClick}>
           <TooltipProvider delayDuration={300}>
             <Tooltip>
               <TooltipTrigger asChild>
-                <p
+                <span
                   className={`font-medium truncate ${
                     optimisticCompleted ? "line-through text-muted-foreground" : ""
                   }`}
                 >
                   {task.title}
-                </p>
+                </span>
               </TooltipTrigger>
               <TooltipContent side="top" align="start" className="max-w-[280px]">
                 <p className="whitespace-pre-wrap">{task.title}</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
+          <span className="ml-2 inline-flex align-middle">
+            <TaskFocusSummary taskId={task.id} date={targetDate} minutes={focusMinutes} />
+          </span>
           {task.note && (
             <TooltipProvider delayDuration={300}>
               <Tooltip>
@@ -582,6 +619,7 @@ export function TaskItem({ task, displayIndex, onRefresh, longtermCompletedToday
           )}
 
           <div className="ml-auto flex items-center gap-1 shrink-0">
+
             <Button
               variant="ghost"
               size="icon"

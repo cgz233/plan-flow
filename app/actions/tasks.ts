@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/db";
-import { planTasks, plans, longtermCompletions } from "@/db/schema";
+import { focusSessionTasks, planTasks, plans, longtermCompletions } from "@/db/schema";
 import {
   updateTaskProgressSchema,
   toggleTaskCompleteSchema,
@@ -186,6 +186,7 @@ export async function deleteTask(taskId: string) {
 
   await verifyTaskOwnership(taskId, user.id);
 
+  await db.delete(focusSessionTasks).where(eq(focusSessionTasks.taskId, taskId));
   await db.delete(planTasks).where(eq(planTasks.id, taskId));
   revalidatePath("/");
   return { success: true };
