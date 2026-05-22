@@ -75,7 +75,7 @@ export function SpotlightHero({
       <h1 className={`text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6 leading-[1.1] ${isMask ? 'text-white dark:text-black' : ''}`}>
         {isMask ? (hiddenTitle || "HELLO, THIS IS") : title}
         <br />
-        <span className={isMask ? "text-white dark:text-black font-black tracking-widest" : "bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent"}>
+        <span className={isMask ? "text-white dark:text-black font-black tracking-widest" : "hero-title-highlight"}>
           {isMask ? (hiddenTitleHighlight || "PLANFLOW") : titleHighlight}
         </span>
       </h1>

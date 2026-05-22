@@ -36,6 +36,26 @@
   }
 }
 
+@layer components {
+  .hero-title-highlight {
+    color: hsl(var(--primary));
+  }
+
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .hero-title-highlight {
+      background-image: linear-gradient(
+        to right,
+        hsl(var(--primary)),
+        hsl(var(--primary) / 0.6)
+      );
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+    }
+  }
+}
+
 /* Celebration animations */
 @keyframes confetti-fall {
   0% {
