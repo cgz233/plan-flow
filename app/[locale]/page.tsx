@@ -48,15 +48,16 @@ export default async function HomePage({
         <div className="w-full border-t" />
 
         {/* Features */}
-        <section className="max-w-5xl mx-auto py-20 sm:py-28 px-4">
+        <section className="max-w-7xl mx-auto py-20 sm:py-28 px-4">
           <h2 className="text-sm font-medium text-muted-foreground tracking-widest uppercase mb-14 text-center">
             {t("features")}
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
               { num: "01", title: t("feature01Title"), desc: t("feature01Desc") },
               { num: "02", title: t("feature02Title"), desc: t("feature02Desc") },
               { num: "03", title: t("feature03Title"), desc: t("feature03Desc") },
+              { num: "04", title: t("feature04Title"), desc: t("feature04Desc") },
             ].map((f) => (
               <div
                 key={f.num}
