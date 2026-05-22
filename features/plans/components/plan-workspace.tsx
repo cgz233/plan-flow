@@ -9,6 +9,7 @@ import { PlanDashboard } from "./plan-dashboard";
 import { PlanDashboardActionsBar, PlanDashboardActionsProvider } from "./plan-dashboard-actions";
 import { PlanEditDialog } from "./plan-edit-dialog";
 import { MonthlyStatsDialog } from "./monthly-stats-dialog";
+import { CreatePlanDialog } from "./create-plan-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -369,17 +370,18 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
             />
           ))
         )}
-        <Link
-          href="/plans/new"
-          className={
-            isSidebarLayout
-              ? "flex w-full items-center justify-center gap-1 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              : "flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground whitespace-nowrap shrink-0"
-          }
-        >
-          <Plus className="h-4 w-4" />
-          {tCommon("new")}
-        </Link>
+        <CreatePlanDialog>
+          <button
+            className={
+              isSidebarLayout
+                ? "flex w-full items-center justify-center gap-1 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                : "flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground whitespace-nowrap shrink-0"
+            }
+          >
+            <Plus className="h-4 w-4" />
+            {tCommon("new")}
+          </button>
+        </CreatePlanDialog>
       </div>
     </div>
   );
@@ -629,12 +631,12 @@ export function PlanWorkspace({ plans, initialPlan, initialLayout = DEFAULT_WORK
         {!isLoading && !activePlan && (
           <div className="text-center py-12">
             <p className="text-muted-foreground mb-4">{t("noPlan")}</p>
-            <Button asChild>
-              <Link href="/plans/new">
+            <CreatePlanDialog>
+              <Button>
                 <Plus className="h-4 w-4 mr-2" />
                 {t("createPlan")}
-              </Link>
-            </Button>
+              </Button>
+            </CreatePlanDialog>
           </div>
         )}
       </div>

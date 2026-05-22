@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, subMonths, addMonths, startOfMonth, endOfMonth, getDay, getDate } from "date-fns";
 import {
   Check,
   ChevronLeft,
@@ -27,7 +27,7 @@ import {
   Trash2,
   Calendar as CalendarIcon,
 } from "lucide-react";
-import { createFocusSession, deleteFocusSession, getFocusOverview, getFocusSessionsByDate, updateFocusSession } from "@/app/actions/focus";
+import { createFocusSession, deleteFocusSession, getFocusOverview, getFocusSessionsByDate, updateFocusSession, getFocusMonthStats } from "@/app/actions/focus";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -157,27 +157,57 @@ function getHeatLevel(minutes: number) {
   return 4;
 }
 
-function FocusMonthHeatmap({
-  stats,
+function MonthlyFocusStatsDialog({
+  planId,
+  open,
+  onOpenChange,
   hourLabel,
   minuteLabel,
 }: {
-  stats: FocusMonthStat[];
+  planId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   hourLabel: string;
   minuteLabel: string;
 }) {
   const t = useTranslations("focus");
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = today.getMonth();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const firstDay = new Date(year, month, 1).getDay();
+  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [stats, setStats] = useState<FocusMonthStat[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const fetchStats = async (month: Date) => {
+    setIsLoading(true);
+    try {
+      const year = month.getFullYear();
+      const m = month.getMonth() + 1;
+      const data = await getFocusMonthStats(planId, year, m);
+      setStats(data);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    fetchStats(currentMonth);
+  }, [planId, currentMonth, open]);
+
+  const handlePrevMonth = () => setCurrentMonth((prev) => subMonths(prev, 1));
+  const handleNextMonth = () => setCurrentMonth((prev) => addMonths(prev, 1));
+
+  const monthStart = startOfMonth(currentMonth);
+  const monthEnd = endOfMonth(currentMonth);
+  const daysInMonth = getDate(monthEnd);
+  const firstDayOfWeek = getDay(monthStart);
+
   const statMap = new Map(stats.map((item) => [item.date, item]));
   const cells = [
-    ...Array.from({ length: firstDay }, (_, index) => ({ key: `blank-${index}`, date: "", day: null as number | null, minutes: 0, count: 0, blank: true })),
+    ...Array.from({ length: firstDayOfWeek }, (_, index) => ({ key: `blank-${index}`, date: "", day: null as number | null, minutes: 0, count: 0, blank: true })),
     ...Array.from({ length: daysInMonth }, (_, index) => {
       const day = index + 1;
-      const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const date = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
       return {
         key: date,
         date,
@@ -188,85 +218,113 @@ function FocusMonthHeatmap({
       };
     }),
   ];
+  
   const totalMinutes = stats.reduce((sum, item) => sum + item.minutes, 0);
   const activeDays = stats.filter((item) => item.minutes > 0).length;
+  const totalCount = stats.reduce((sum, item) => sum + item.count, 0);
+
+  const monthYearLabel = format(currentMonth, "yyyy年MM月");
   const weekdays = [t("sun"), t("mon"), t("tue"), t("wed"), t("thu"), t("fri"), t("sat")];
 
   return (
-    <div className="rounded-xl border bg-background/75 p-4">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-foreground">
-            {t("monthSummary", {
-              minutes: formatDuration(totalMinutes, hourLabel, minuteLabel),
-              days: activeDays,
-            })}
-          </p>
-        </div>
-        <Badge variant="secondary" className="shrink-0">{format(today, "yyyy-MM")}</Badge>
-      </div>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[425px] max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t("monthHeatmap")}</DialogTitle>
+        </DialogHeader>
 
-      <div className="flex justify-center">
-        <div>
-          <div className="grid grid-cols-7 gap-2 text-center mb-2">
-            {weekdays.map((day, i) => (
-              <div key={`weekday-${i}`} className="w-10 text-[10px] font-medium text-muted-foreground">
-                {day}
+        <div className="flex items-center justify-between mt-2">
+          <Button variant="outline" size="icon" onClick={handlePrevMonth} className="h-8 w-8">
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <div className="font-semibold text-sm flex items-center gap-2">
+            {monthYearLabel}
+            {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+          </div>
+          <Button variant="outline" size="icon" onClick={handleNextMonth} className="h-8 w-8">
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className={`space-y-6 mt-4 transition-opacity duration-300 ${isLoading ? "opacity-50 pointer-events-none" : "opacity-100"}`}>
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="bg-accent/50 rounded-lg p-2">
+              <div className="text-xl font-bold">{formatDuration(totalMinutes, hourLabel, minuteLabel)}</div>
+              <div className="text-[11px] text-muted-foreground mt-0.5">总时长</div>
+            </div>
+            <div className="bg-accent/50 rounded-lg p-2">
+              <div className="text-xl font-bold text-primary">{activeDays}</div>
+              <div className="text-[11px] text-muted-foreground mt-0.5">专注天数</div>
+            </div>
+            <div className="bg-accent/50 rounded-lg p-2">
+              <div className="text-xl font-bold text-green-600 dark:text-green-500">{totalCount}</div>
+              <div className="text-[11px] text-muted-foreground mt-0.5">记录次数</div>
+            </div>
+          </div>
+
+          <div className="flex justify-center">
+            <div>
+              <div className="grid grid-cols-7 gap-2 text-center mb-2">
+                {weekdays.map((day, i) => (
+                  <div key={`weekday-${i}`} className="w-10 text-[10px] font-medium text-muted-foreground">
+                    {day}
+                  </div>
+                ))}
               </div>
-            ))}
+
+              <div className="grid grid-cols-7 gap-2">
+                {cells.map((cell) => {
+                  const level = getHeatLevel(cell.minutes);
+                  const isCurrentDay = !cell.blank && cell.date === format(new Date(), "yyyy-MM-dd");
+                  
+                  return (
+                    <div
+                      key={cell.key}
+                      title={cell.blank ? undefined : `${cell.date} · ${formatDuration(cell.minutes, hourLabel, minuteLabel)}`}
+                      className={cn(
+                        "relative flex h-10 w-10 items-center justify-center rounded-md text-xs font-medium transition-colors cursor-default",
+                        cell.blank && "bg-transparent",
+                        !cell.blank && level === 0 && "bg-muted text-muted-foreground",
+                        level === 1 && "bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-300",
+                        level === 2 && "bg-green-300 text-green-900 dark:bg-green-800/60 dark:text-green-100",
+                        level === 3 && "bg-green-400 text-green-900 dark:bg-green-700/60 dark:text-green-100",
+                        level === 4 && "bg-green-500 text-white dark:bg-green-600",
+                        isCurrentDay && "ring-2 ring-primary ring-offset-1 ring-offset-background font-bold"
+                      )}
+                    >
+                      {!cell.blank && cell.day}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-2">
-            {cells.map((cell) => {
-              const level = getHeatLevel(cell.minutes);
-              const isTodayCell = !cell.blank && cell.date === format(today, "yyyy-MM-dd");
-              
-              return (
-                <div
-                  key={cell.key}
-                  title={cell.blank ? undefined : `${cell.date} · ${formatDuration(cell.minutes, hourLabel, minuteLabel)}`}
-                  className={cn(
-                    "relative flex h-10 w-10 items-center justify-center rounded-md border text-xs font-medium transition-colors",
-                    cell.blank && "bg-transparent border-transparent",
-                    !cell.blank && level === 0 && "bg-muted text-muted-foreground border-border/50",
-                    level === 1 && "bg-green-100 text-green-800 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-900",
-                    level === 2 && "bg-green-300 text-green-900 border-green-400 dark:bg-green-800/60 dark:text-green-100 dark:border-green-700",
-                    level === 3 && "bg-green-400 text-green-900 border-green-500 dark:bg-green-700/60 dark:text-green-100 dark:border-green-600",
-                    level === 4 && "bg-green-500 text-white border-green-600 dark:bg-green-600 dark:border-green-500",
-                    isTodayCell && "ring-2 ring-primary ring-offset-1 ring-offset-background font-bold"
-                  )}
-                >
-                  {!cell.blank && cell.day}
-                </div>
-              );
-            })}
+          <div className="flex items-center justify-end gap-2 text-[10px] text-muted-foreground">
+            <div className="flex items-center gap-1 mr-2">
+              <div className="h-3 w-3 rounded-sm bg-muted" />
+              <span>0m</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="h-3 w-3 rounded-sm bg-green-100 dark:bg-green-950/40" />
+              <span>&lt;30m</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="h-3 w-3 rounded-sm bg-green-300 dark:bg-green-800/60" />
+              <span>&lt;1h</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="h-3 w-3 rounded-sm bg-green-400 dark:bg-green-700/60" />
+              <span>&lt;2h</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="h-3 w-3 rounded-sm bg-green-500 dark:bg-green-600" />
+              <span>&gt;2h</span>
+            </div>
           </div>
         </div>
-      </div>
-
-      <div className="mt-5 flex items-center justify-end gap-2 text-[10px] text-muted-foreground">
-        <div className="flex items-center gap-1 mr-2">
-          <div className="h-3 w-3 rounded-sm bg-muted border border-border/50" />
-          <span>0m</span>
-        </div>
-        <div className="flex items-center gap-1 mr-2">
-          <div className="h-3 w-3 rounded-sm bg-green-100 border border-green-200 dark:bg-green-950/40 dark:border-green-900" />
-          <span>&lt;30m</span>
-        </div>
-        <div className="flex items-center gap-1 mr-2">
-          <div className="h-3 w-3 rounded-sm bg-green-300 border border-green-400 dark:bg-green-800/60 dark:border-green-700" />
-          <span>&lt;1h</span>
-        </div>
-        <div className="flex items-center gap-1 mr-2">
-          <div className="h-3 w-3 rounded-sm bg-green-400 border border-green-500 dark:bg-green-700/60 dark:border-green-600" />
-          <span>&lt;2h</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="h-3 w-3 rounded-sm bg-green-500 border border-green-600 dark:bg-green-600 dark:border-green-500" />
-          <span>&gt;2h</span>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -294,6 +352,7 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
   const [editingRecord, setEditingRecord] = useState<FocusSessionRecord | null>(null);
   const [focusOpen, setFocusOpen] = useState(false);
   const [tasksOpen, setTasksOpen] = useState(false);
+  const [promptTaskOpen, setPromptTaskOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyDate, setHistoryDate] = useState<Date | undefined>(new Date());
@@ -531,6 +590,15 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
     return elapsedSeconds;
   }, [baseElapsedSeconds, elapsedSeconds, runningStartedAtMs, timerState]);
 
+  const handleStartRequest = () => {
+    const tasks = overview?.selectableTasks || [];
+    if (selectedTaskIds.length === 0 && tasks.length > 0) {
+      setPromptTaskOpen(true);
+    } else {
+      startTimer();
+    }
+  };
+
   const startTimer = () => {
     const now = Date.now();
     setStartedAt(new Date(now));
@@ -719,10 +787,10 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
           </span>
         )}
         <span className="hidden sm:inline tabular-nums tracking-tight">
-          {timerState === "idle" ? t("title") : formatTimer(displaySeconds)}
+          {timerState === "idle" ? t("pomodoro") : formatTimer(displaySeconds)}
         </span>
         <span className="sm:hidden tabular-nums tracking-tight">
-          {timerState === "idle" ? t("title") : formatTimer(displaySeconds)}
+          {timerState === "idle" ? t("pomodoro") : formatTimer(displaySeconds)}
         </span>
       </Button>
 
@@ -735,7 +803,7 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
           <div className="bg-background p-6 sm:p-8">
             <div className="mb-8 flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <div className="mb-1 flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                <div className="mb-8 flex items-center gap-2 text-sm font-medium text-muted-foreground">
                   <TimerReset className="h-4 w-4 text-primary" />
                   {t("title")}
                 </div>
@@ -922,7 +990,7 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
 
               <div className="flex flex-wrap justify-end gap-2 pt-2">
                 {timerState === "idle" && (
-                  <Button onClick={startTimer} className="h-11 rounded-lg px-5">
+                  <Button onClick={handleStartRequest} className="h-11 rounded-lg px-5">
                     <Play className="mr-1.5 h-4 w-4" />
                     {t("start")}
                   </Button>
@@ -968,6 +1036,26 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
           </div>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={promptTaskOpen} onOpenChange={setPromptTaskOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("noTasksSelected")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("noTasksSelectedDesc")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => startTimer()}>
+              {t("startDirectly")}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => {
+              setPromptTaskOpen(false);
+              setTasksOpen(true);
+            }}>
+              {t("selectTasks")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={tasksOpen} onOpenChange={setTasksOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
@@ -1020,22 +1108,13 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={statsOpen} onOpenChange={setStatsOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>{t("monthHeatmap")}</DialogTitle>
-            <DialogDescription>{t("summaryLine", {
-              today: formatDuration(overview?.summary.todayMinutes || 0, hourLabel, minuteLabel),
-              week: formatDuration(overview?.summary.weekMinutes || 0, hourLabel, minuteLabel),
-            })}</DialogDescription>
-          </DialogHeader>
-          <FocusMonthHeatmap
-            stats={overview?.monthStats || []}
-            hourLabel={hourLabel}
-            minuteLabel={minuteLabel}
-          />
-        </DialogContent>
-      </Dialog>
+      <MonthlyFocusStatsDialog
+        planId={planId}
+        open={statsOpen}
+        onOpenChange={setStatsOpen}
+        hourLabel={hourLabel}
+        minuteLabel={minuteLabel}
+      />
 
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
@@ -1087,10 +1166,15 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
+                      <p className="flex items-center gap-1.5 truncate text-sm font-medium">
                         {formatDuration(record.durationMinutes, hourLabel, minuteLabel)} · {format(parseISO(record.startedAt), "MM-dd HH:mm")}
+                        {record.mode && (
+                          <span className="inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground bg-muted/30">
+                            {record.mode === "pomodoro" ? t("pomodoro") : t("stopwatch")}
+                          </span>
+                        )}
                       </p>
-                      <p className="truncate text-xs text-muted-foreground">
+                      <p className="truncate text-xs text-muted-foreground mt-0.5">
                         {record.tasks.length > 0 ? record.tasks.map((task) => task.title).join(" / ") : t("noRelatedTask")}
                       </p>
                     </div>

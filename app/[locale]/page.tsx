@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { resolveInitialWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } from "@/lib/workspace-layout";
 import { SpotlightHero } from "@/components/spotlight-hero";
+import { CreatePlanDialog } from "@/features/plans/components/create-plan-dialog";
 
 export default async function HomePage({
   params,
@@ -147,12 +148,12 @@ export default async function HomePage({
         <p className="text-muted-foreground mb-8 max-w-sm text-center">
           {tPlan("createPlanDesc")}
         </p>
-        <Button size="lg" asChild>
-          <Link href="/plans/new">
+        <CreatePlanDialog>
+          <Button size="lg">
             <Plus className="h-4 w-4 mr-1.5" />
             {tPlan("createPlan")}
-          </Link>
-        </Button>
+          </Button>
+        </CreatePlanDialog>
       </div>
     );
   }

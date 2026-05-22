@@ -21,6 +21,7 @@ interface FocusRecord {
   durationMinutes: number;
   status: string;
   note: string | null;
+  mode?: string;
   tasks: Array<{ id: string; title: string }>;
 }
 
@@ -105,10 +106,15 @@ export function TaskFocusSummary({ taskId, date, minutes = 0 }: TaskFocusSummary
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
+                  <p className="flex items-center gap-1.5 truncate text-sm font-medium">
                     {t("minutesCount", { count: record.durationMinutes })} · {format(parseISO(record.startedAt), "HH:mm")}
+                    {record.mode && (
+                      <span className="inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-normal leading-none text-muted-foreground bg-muted/30">
+                        {record.mode === "pomodoro" ? t("pomodoro") : t("stopwatch")}
+                      </span>
+                    )}
                   </p>
-                  <p className="truncate text-xs text-muted-foreground">
+                  <p className="truncate text-xs text-muted-foreground mt-0.5">
                     {record.note || t("noNote")}
                   </p>
                 </div>

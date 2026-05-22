@@ -35,7 +35,7 @@
     "dailyTask": "每日任务",
     "longtermTask": "长期任务",
     "longtermBadge": "长期",
-    "completedToday": "今日已完成",
+    "completedToday": "已完成",
     "completeToday": "今日完成",
     "startDate": "开始日期",
     "endDate": "结束日期",
@@ -241,7 +241,11 @@
     "deleteFailed": "删除失败",
     "noRecords": "暂无相关专注记录",
     "delete": "删除",
-    "timeTooShort": "专注时间短于1分钟，不予记录"
+    "timeTooShort": "专注时间短于1分钟，不予记录",
+    "noTasksSelected": "未选择关联任务",
+    "noTasksSelectedDesc": "本次专注还没有关联任何任务。你可以选择关联任务以便更好地统计，或者直接开始记录时长。",
+    "startDirectly": "直接开始",
+    "selectTasks": "去选择任务"
   },
   "landing": {
     "tagline": "重新定义你的任务管理",

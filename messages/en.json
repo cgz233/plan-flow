@@ -35,7 +35,7 @@
     "dailyTask": "Daily Task",
     "longtermTask": "Long-term Task",
     "longtermBadge": "Long-term",
-    "completedToday": "Done Today",
+    "completedToday": "Done",
     "completeToday": "Complete Today",
     "startDate": "Start Date",
     "endDate": "End Date",
@@ -241,7 +241,11 @@
     "deleteFailed": "Failed to delete record",
     "noRecords": "No related focus records",
     "delete": "Delete",
-    "timeTooShort": "Focus time under 1 minute is not recorded"
+    "timeTooShort": "Focus time under 1 minute is not recorded",
+    "noTasksSelected": "No Tasks Selected",
+    "noTasksSelectedDesc": "No tasks are associated with this focus session. You can select tasks for better tracking, or start directly.",
+    "startDirectly": "Start Directly",
+    "selectTasks": "Select Tasks"
   },
   "landing": {
     "tagline": "Lightweight & efficient plan tool",
