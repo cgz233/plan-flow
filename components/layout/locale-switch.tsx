@@ -4,6 +4,7 @@ import { useLocale } from "next-intl";
 import { useRouter, usePathname } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Globe } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +17,17 @@ const localeNames: Record<string, string> = {
   en: "English",
 };
 
-export function LocaleSwitch() {
+interface LocaleSwitchProps {
+  triggerClassName?: string;
+  triggerIconClassName?: string;
+  triggerLabel?: string;
+}
+
+export function LocaleSwitch({
+  triggerClassName,
+  triggerIconClassName,
+  triggerLabel,
+}: LocaleSwitchProps) {
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
@@ -28,9 +39,13 @@ export function LocaleSwitch() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-9 w-9">
-          <Globe className="h-4 w-4" />
-          <span className="sr-only">Switch language</span>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn("h-9 w-9", triggerClassName)}
+        >
+          <Globe className={cn("h-4 w-4", triggerIconClassName)} />
+          {triggerLabel ? <span>{triggerLabel}</span> : <span className="sr-only">Switch language</span>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

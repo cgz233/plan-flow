@@ -10,6 +10,7 @@ import { LocaleSwitch } from "@/components/layout/locale-switch";
 import { ThemeSwitch } from "@/components/layout/theme-switch";
 import { WorkspaceLayoutSwitch } from "@/components/layout/workspace-layout-switch";
 import { HomeLink } from "@/components/layout/home-link";
+import { MobileHeaderActions } from "@/components/layout/mobile-header-actions";
 import { CreatePlanDialog } from "@/features/plans/components/create-plan-dialog";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -38,9 +39,9 @@ export default async function LocaleLayout({
       <NextIntlClientProvider messages={messages} locale={locale}>
         <div className="min-h-screen bg-background">
           <header className="border-b">
-            <div className="container mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+            <div className="container mx-auto flex flex-wrap items-center justify-between px-4 py-4 sm:px-6">
               <HomeLink locale={locale} />
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <div className="hidden shrink-0 items-center gap-2 sm:flex sm:gap-3">
                 {user && (
                   <CreatePlanDialog>
                     <button
@@ -59,6 +60,7 @@ export default async function LocaleLayout({
                 <LocaleSwitch />
                 <UserNav user={user} />
               </div>
+              <MobileHeaderActions user={user} />
             </div>
           </header>
           <main className="container mx-auto px-4 sm:px-6 py-6 sm:py-8">{children}</main>

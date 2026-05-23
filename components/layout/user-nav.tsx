@@ -47,10 +47,10 @@ export function UserNav({ user }: UserNavProps) {
       <div className="flex items-center gap-3">
         <button
           onClick={() => setProfileOpen(true)}
-          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
-          <User className="h-4 w-4" />
-          <span>{user.name || user.email}</span>
+          <User className="h-4 w-4 shrink-0" />
+          <span className="max-w-36 truncate sm:max-w-48">{user.name || user.email}</span>
         </button>
         <Button variant="ghost" size="sm" onClick={handleLogout}>
           <LogOut className="h-4 w-4 mr-1" />

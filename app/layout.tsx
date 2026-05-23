@@ -7,6 +7,10 @@ export const metadata: Metadata = {
   metadataBase: siteUrl ? new URL(siteUrl) : undefined,
   title: "PlanFlow - 计划管理",
   description: "按日期制定计划、标记完成状态、调整进度、自动顺延未完成任务",
+  icons: {
+    icon: "/brand/favicon.svg",
+    apple: "/brand/logo-mark.svg",
+  },
 };
 
 export default function RootLayout({

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Check, LayoutGrid } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,9 +21,11 @@ import {
 
 interface WorkspaceLayoutSwitchProps {
   className?: string;
+  iconClassName?: string;
+  label?: string;
 }
 
-export function WorkspaceLayoutSwitch({ className }: WorkspaceLayoutSwitchProps) {
+export function WorkspaceLayoutSwitch({ className, iconClassName, label }: WorkspaceLayoutSwitchProps) {
   const t = useTranslations("plan");
   const [value, setValue] = useState<WorkspaceLayout>(DEFAULT_WORKSPACE_LAYOUT);
 
@@ -44,9 +47,9 @@ export function WorkspaceLayoutSwitch({ className }: WorkspaceLayoutSwitchProps)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className={className ?? "h-9 w-9"}>
-          <LayoutGrid className="h-4 w-4" />
-          <span className="sr-only">{t("layout")}</span>
+        <Button variant="ghost" size="icon" className={cn("h-9 w-9", className)}>
+          <LayoutGrid className={cn("h-4 w-4", iconClassName)} />
+          {label ? <span>{label}</span> : <span className="sr-only">{t("layout")}</span>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

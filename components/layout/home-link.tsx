@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanFlowLogo } from "@/components/layout/planflow-logo";
+
 interface HomeLinkProps {
   locale: string;
 }
@@ -12,9 +14,10 @@ export function HomeLink({ locale }: HomeLinkProps) {
         e.preventDefault();
         window.location.href = `/${locale}`;
       }}
-      className="text-lg font-semibold tracking-tight cursor-pointer"
+      className="inline-flex cursor-pointer items-center gap-2.5"
+      aria-label="PlanFlow home"
     >
-      PlanFlow
+      <PlanFlowLogo className="inline-flex items-center gap-2.5" />
     </a>
   );
 }

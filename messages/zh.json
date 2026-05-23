@@ -16,6 +16,9 @@
     "new": "新建"
   },
   "nav": {
+    "menu": "菜单",
+    "account": "账户",
+    "language": "语言",
     "newPlan": "新建计划",
     "login": "登录",
     "register": "注册",

@@ -16,6 +16,9 @@
     "new": "New"
   },
   "nav": {
+    "menu": "Menu",
+    "account": "Account",
+    "language": "Language",
     "newPlan": "New Plan",
     "login": "Login",
     "register": "Sign Up",

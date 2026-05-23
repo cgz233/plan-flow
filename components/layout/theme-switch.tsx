@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Palette, Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +20,7 @@ export interface ThemeDefinition {
   colors: Record<string, string>;
 }
 
-const themes: ThemeDefinition[] = [
+export const themes: ThemeDefinition[] = [
   {
     id: "default",
     preview: "hsl(240, 5.9%, 10%)",
@@ -172,9 +173,9 @@ const themes: ThemeDefinition[] = [
   },
 ];
 
-const THEME_STORAGE_KEY = "planflow-theme";
+export const THEME_STORAGE_KEY = "planflow-theme";
 
-function applyTheme(themeId: string) {
+export function applyTheme(themeId: string) {
   const theme = themes.find((t) => t.id === themeId);
   if (!theme) return;
   const root = document.documentElement;
@@ -183,7 +184,17 @@ function applyTheme(themeId: string) {
   }
 }
 
-export function ThemeSwitch() {
+interface ThemeSwitchProps {
+  triggerClassName?: string;
+  triggerIconClassName?: string;
+  triggerLabel?: string;
+}
+
+export function ThemeSwitch({
+  triggerClassName,
+  triggerIconClassName,
+  triggerLabel,
+}: ThemeSwitchProps) {
   const t = useTranslations("theme");
   const [currentTheme, setCurrentTheme] = useState("default");
 
@@ -204,9 +215,13 @@ export function ThemeSwitch() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-9 w-9">
-          <Palette className="h-4 w-4" />
-          <span className="sr-only">{t("switchTheme")}</span>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn("h-9 w-9", triggerClassName)}
+        >
+          <Palette className={cn("h-4 w-4", triggerIconClassName)} />
+          {triggerLabel ? <span>{triggerLabel}</span> : <span className="sr-only">{t("switchTheme")}</span>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
