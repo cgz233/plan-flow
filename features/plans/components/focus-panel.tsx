@@ -801,13 +801,13 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
       </Button>
 
       <Dialog open={focusOpen} onOpenChange={setFocusOpen}>
-        <DialogContent className="max-h-[92vh] w-[calc(100%-2rem)] overflow-y-auto border-0 p-0 sm:max-w-3xl">
+        <DialogContent className="max-h-[92vh] w-[calc(100%-2rem)] overflow-y-auto border-0 p-0 sm:max-w-[44rem]">
           <DialogHeader className="sr-only">
             <DialogTitle>{t("title")}</DialogTitle>
             <DialogDescription>{t("relatedTasksDesc")}</DialogDescription>
           </DialogHeader>
           <div className="bg-background p-6 sm:p-8">
-            <div className="mb-8 grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
+            <div className="mb-8 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(14.5rem,auto)] md:items-end">
               <div className="min-w-0">
                 <div className="mb-8 flex items-center gap-2 text-sm font-medium text-muted-foreground">
                   <TimerReset className="h-4 w-4 text-primary" />
@@ -825,12 +825,12 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
                   </Badge>
                 </div>
               </div>
-              <div className="hidden grid-cols-2 gap-2 sm:grid md:justify-self-end">
-                <div className="min-w-[7.5rem] rounded-lg border bg-muted/35 px-3 py-2">
+              <div className="hidden grid-cols-2 gap-2 sm:grid md:self-end md:justify-self-end">
+                <div className="min-w-[7rem] rounded-lg border bg-muted/35 px-3 py-2">
                   <p className="text-xs text-muted-foreground">{t("today")}</p>
                   <p className="mt-1 whitespace-nowrap text-lg font-semibold">{formatDuration(overview?.summary.todayMinutes || 0, hourLabel, minuteLabel)}</p>
                 </div>
-                <div className="min-w-[7.5rem] rounded-lg border bg-muted/35 px-3 py-2">
+                <div className="min-w-[7rem] rounded-lg border bg-muted/35 px-3 py-2">
                   <p className="text-xs text-muted-foreground">{t("week")}</p>
                   <p className="mt-1 whitespace-nowrap text-lg font-semibold">{formatDuration(overview?.summary.weekMinutes || 0, hourLabel, minuteLabel)}</p>
                 </div>
