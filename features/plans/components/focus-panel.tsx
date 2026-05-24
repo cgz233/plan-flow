@@ -750,6 +750,12 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
   const activeTaskLabel = selectedTasks.length > 0
     ? selectedTasks.map((task) => task.title).join(" / ")
     : t("noRelatedTask");
+  const timerLabel = formatTimer(displaySeconds);
+  const timerSizeClass = timerLabel.length > 7
+    ? "text-4xl sm:text-5xl"
+    : timerLabel.length > 5
+      ? "text-5xl sm:text-6xl"
+      : "text-6xl sm:text-7xl";
 
   return (
     <>
@@ -787,46 +793,46 @@ export function FocusPanel({ planId, onRefresh }: FocusPanelProps) {
           </span>
         )}
         <span className="hidden sm:inline tabular-nums tracking-tight">
-          {timerState === "idle" ? t("pomodoro") : formatTimer(displaySeconds)}
+          {timerState === "idle" ? t("pomodoro") : timerLabel}
         </span>
         <span className="sm:hidden tabular-nums tracking-tight">
-          {timerState === "idle" ? t("pomodoro") : formatTimer(displaySeconds)}
+          {timerState === "idle" ? t("pomodoro") : timerLabel}
         </span>
       </Button>
 
       <Dialog open={focusOpen} onOpenChange={setFocusOpen}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto border-0 p-0 sm:max-w-2xl">
+        <DialogContent className="max-h-[92vh] w-[calc(100%-2rem)] overflow-y-auto border-0 p-0 sm:max-w-3xl">
           <DialogHeader className="sr-only">
             <DialogTitle>{t("title")}</DialogTitle>
             <DialogDescription>{t("relatedTasksDesc")}</DialogDescription>
           </DialogHeader>
           <div className="bg-background p-6 sm:p-8">
-            <div className="mb-8 flex items-center justify-between gap-4">
+            <div className="mb-8 grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
               <div className="min-w-0">
                 <div className="mb-8 flex items-center gap-2 text-sm font-medium text-muted-foreground">
                   <TimerReset className="h-4 w-4 text-primary" />
                   {t("title")}
                 </div>
-                <div className="flex items-end gap-3">
-                  <p className="font-mono text-6xl font-semibold leading-none tracking-normal sm:text-7xl">
-                    {formatTimer(displaySeconds)}
+                <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+                  <p className={cn("font-mono font-semibold leading-none tracking-normal", timerSizeClass)}>
+                    {timerLabel}
                   </p>
                   <Badge
                     variant={timerState === "running" ? "default" : "secondary"}
-                    className="mb-2 h-6 px-2 text-xs"
+                    className="mb-1 h-6 shrink-0 px-2 text-xs sm:mb-2"
                   >
                     {t(timerState)}
                   </Badge>
                 </div>
               </div>
-              <div className="hidden grid-cols-2 gap-2 sm:grid">
-                <div className="rounded-lg border bg-muted/35 px-3 py-2">
+              <div className="hidden grid-cols-2 gap-2 sm:grid md:justify-self-end">
+                <div className="min-w-[7.5rem] rounded-lg border bg-muted/35 px-3 py-2">
                   <p className="text-xs text-muted-foreground">{t("today")}</p>
-                  <p className="mt-1 text-lg font-semibold">{formatDuration(overview?.summary.todayMinutes || 0, hourLabel, minuteLabel)}</p>
+                  <p className="mt-1 whitespace-nowrap text-lg font-semibold">{formatDuration(overview?.summary.todayMinutes || 0, hourLabel, minuteLabel)}</p>
                 </div>
-                <div className="rounded-lg border bg-muted/35 px-3 py-2">
+                <div className="min-w-[7.5rem] rounded-lg border bg-muted/35 px-3 py-2">
                   <p className="text-xs text-muted-foreground">{t("week")}</p>
-                  <p className="mt-1 text-lg font-semibold">{formatDuration(overview?.summary.weekMinutes || 0, hourLabel, minuteLabel)}</p>
+                  <p className="mt-1 whitespace-nowrap text-lg font-semibold">{formatDuration(overview?.summary.weekMinutes || 0, hourLabel, minuteLabel)}</p>
                 </div>
               </div>
             </div>
